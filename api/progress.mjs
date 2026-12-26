@@ -5,7 +5,7 @@ import { isAllowedEmail, json, missingSettings, notSetUp, server } from '../lib/
 import { progress } from '../lib/schema.mjs'
 import merge from '../public/js/merge.js'
 
-const ROW = 'learner-1', MAX = 200_000
+const ROW = 'learner-1', MAX = 500_000
 
 export async function POST(request) {
   if (missingSettings().length) return notSetUp()

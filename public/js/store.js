@@ -18,7 +18,8 @@ const Store = (() => {
     busy = true; again = false; clearTimeout(timer);
     if (online.email) tell('saving');
     try {
-      const r = await fetch('/api/progress', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(state) });
+      const body = JSON.stringify(state); // browsers refuse keepalive above 64 KB
+      const r = await fetch('/api/progress', { method: 'POST', keepalive: body.length < 60000, headers: { 'content-type': 'application/json' }, body });
       const type = r.headers.get('content-type') || '';
       if (!type.includes('json')) { if (r.status >= 500) throw new Error('server'); online.email = ''; tell('none') }
       else if (r.ok) {

@@ -86,16 +86,38 @@ function home() {
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 }
 
+// ---- Recording how each question went ----
+let watching = null;
+// `watch` starts when a question appears. Time does not run while the app is in the background.
+function watch(q, help = {}) {
+  let from = document.hidden ? 0 : Date.now(), spent = 0, key = null;
+  const flip = () => { if (document.hidden) { if (from) spent += Date.now() - from; from = 0 } else from = Date.now() };
+  document.addEventListener('visibilitychange', flip); watching?.(); watching = () => document.removeEventListener('visibilitychange', flip);
+  return {
+    help, // counts, added to while the question is open: l lines, w answers, r question again, n story plays
+    pick(said) {
+      const now = Date.now();
+      if (!key) {
+        key = now.toString(36) + '-' + Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+        S.log[key] = { q, at: now, p: [said], t: Math.round((spent + (from ? now - from : 0)) / 1000), l: 0, w: 0, r: 0, n: 0, ...help };
+      } else if (S.log[key] && !S.log[key].p.includes(said)) S.log[key].p.push(said);
+      save();
+    }
+  };
+}
+const more = (o, k) => { o[k] = (o[k] || 0) + 1 };
+
 // Draws three answers in `el`. Calls back once the right one is found.
-function answers(el, x, key, onRight) {
+function answers(el, x, key, rec, onRight) {
   let misses = 0, over = false;
   const order = shuffle([0, 1, 2]);
   el.innerHTML = order.map(i => `<div class="choice"><button class="pick" data-i="${i}">${x.p ? pic(x.p[i]) : ''}<span>${esc(x.c[i])}</span></button><button class="ear" data-w="${wordId(x.c[i])}" aria-label="Hear: ${esc(x.c[i])}">${ear}</button></div>`).join('');
-  $$('.ear', el).forEach(b => b.onclick = () => say(b.dataset.w));
+  $$('.ear', el).forEach(b => b.onclick = () => { if (!over) more(rec.help, 'w'); say(b.dataset.w) });
   $$('.pick', el).forEach(b => b.onclick = async () => {
     if (over || b.disabled) return;
     const i = +b.dataset.i;
-    if (!misses) { S.first[key] = { ok: i === 0, said: x.c[i], at: Date.now() }; save() }
+    if (!misses) S.first[key] = { ok: i === 0, said: x.c[i], at: Date.now() };
+    rec.pick(x.c[i]);
     if (i) {
       misses++; b.classList.add('no'); b.disabled = true; live.textContent = NUDGE; say('nudge');
       if (misses > 1) $('[data-i="0"]', el).classList.add('look');
@@ -135,11 +157,12 @@ const PLAY = {
       const [w] = list[n], opts = shuffle([list[n], ...shuffle(list.filter(x => x[0] !== w)).slice(0, 2)]);
       show(`<div class="play two"><div class="center"><h2>Listen. Tap the picture.</h2><button class="ear" id="again">${ear}Hear it</button></div>
         <div class="choices">${opts.map(o => `<button class="word" data-w="${o[0]}" aria-label="Picture">${pic(o[1])}<span hidden>${o[0]}</span></button>`).join('')}</div><div class="praise" id="pr"></div></div>`, { name: 'Words', at: .5 + n / 12 });
-      $('#again').onclick = () => say(wordId(w)); say(wordId(w));
+      const rec = watch(`l${L.id}-w-${slug(w)}`);
+      $('#again').onclick = () => { more(rec.help, 'r'); say(wordId(w)) }; say(wordId(w));
       let over = false;
       $$('.word').forEach(b => b.onclick = async () => {
         if (over) return;
-        $('span', b).hidden = false;
+        rec.pick(b.dataset.w); $('span', b).hidden = false;
         if (b.dataset.w !== w) { b.style.opacity = .4; return void say(wordId(b.dataset.w)) }
         over = true; b.classList.add('done'); $('#pr').innerHTML = nextBtn(); $('#on').onclick = () => game(list, n + 1); bringNext(); say('praise-' + n % 4);
       });
@@ -154,8 +177,9 @@ const PLAY = {
       ${x.a ? `<div class="talk"><div>${dino('toby', 'aria-hidden="true"')}<p>${put(x.a)}</p></div><div>${dino('kip', 'aria-hidden="true"')}<p>${put(x.q)}</p></div></div>` : `<p class="big">${put(x.q)}</p>`}
       <button class="ear" id="again">${ear}Hear it</button></div>
       <div class="choices" id="ch"></div><div class="praise" id="pr"></div></div>`, { name: 'Choose', at: n / L.choose.length });
-    $('#again').onclick = () => say(id + '-q'); say(id + '-q');
-    answers($('#ch'), x, id, async praise => {
+    const rec = watch(id);
+    $('#again').onclick = () => { more(rec.help, 'r'); say(id + '-q') }; say(id + '-q');
+    answers($('#ch'), x, id, rec, async praise => {
       const b = $('.blank'); b.textContent = x.c[0]; b.classList.add('full'); b.removeAttribute('aria-label');
       $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => PLAY.choose(L, n + 1); bringNext();
       $('#again').onclick = () => say(id + '-full'); say(id + '-full');
@@ -167,13 +191,15 @@ const PLAY = {
     show(`<div class="play rd"><h2>${L.read.title}</h2><div class="reading"><div class="card lines">${r.t.map((t, i) => `<button data-s="${i}">${ear}<span>${t}</span></button>`).join('')}</div>
       <div class="cover" id="cv">${egg(L.buddy, 'aria-hidden="true"')}<p>Read and answer. <br>Then see the picture!</p></div></div>
       <div id="qs"></div></div>`, { name: 'Read', at: n / parts.length });
-    $$('[data-s]').forEach(b => b.onclick = async () => { $$('.lines .on').forEach(o => o.classList.remove('on')); b.classList.add('on'); await say(`${id}-s${b.dataset.s}`); b.classList.remove('on') });
+    const lines = {}; // lines heard in this section count as help for each of its questions
+    $$('[data-s]').forEach(b => b.onclick = async () => { more(lines, 'l'); $$('.lines .on').forEach(o => o.classList.remove('on')); b.classList.add('on'); await say(`${id}-s${b.dataset.s}`); b.classList.remove('on') });
     ask(0);
     function ask(q) {
       const x = r.qs[q], qid = `${id}-q${q}`;
       $('#qs').innerHTML = `<div class="row"><p class="big">${x.q}</p><button class="ear" aria-label="Hear the question">${ear}</button></div><div class="choices" id="ch"></div><div class="praise" id="pr"></div>`;
-      $('.ear', $('#qs')).onclick = () => say(qid);
-      answers($('#ch'), x, qid, (praise, clip) => {
+      const rec = watch(qid, lines); lines.w = lines.r = 0;
+      $('.ear', $('#qs')).onclick = () => { more(rec.help, 'r'); say(qid) };
+      answers($('#ch'), x, qid, rec, (praise, clip) => {
         const last = q === r.qs.length - 1;
         if (last) $('#cv').outerHTML = `<div class="pict">${scene(r.scene, r.t.join(' '))}</div>`;
         $('#pr').innerHTML = `<span>${praise}</span>${nextBtn(last ? n === parts.length - 1 ? 'Finish' : 'Read more' : 'Next question')}`;
@@ -182,7 +208,7 @@ const PLAY = {
     }
   },
   listen(L) {
-    const st = L.listen, N = st.scenes.length; let heard = isDone(L.id, 'listen');
+    const st = L.listen, N = st.scenes.length; let heard = isDone(L.id, 'listen'), plays = 0;
     story(0);
     function story(back) {
       let i = 0, on = false;
@@ -194,7 +220,7 @@ const PLAY = {
         on = true; label();
         while (on) {
           draw(); if (!await say(`l${L.id}-story${i}`)) return;
-          if (i === N - 1) { on = false; i = 0; heard = true; const q = $('#on'); q.disabled = false; q.classList.remove('alt'); $('#pl').classList.add('alt'); $('#pl').textContent = 'Listen again'; return }
+          if (i === N - 1) { plays++; on = false; i = 0; heard = true; const q = $('#on'); q.disabled = false; q.classList.remove('alt'); $('#pl').classList.add('alt'); $('#pl').textContent = 'Listen again'; return }
           i++;
         }
       }
@@ -209,8 +235,9 @@ const PLAY = {
       const x = st.qs[q], qid = `l${L.id}-l-q${q}`;
       show(`<div class="play two"><div class="card center"><h2 class="big">${x.q}</h2><div class="row"><button class="ear" id="again">${ear}Hear it</button><button class="ear" id="st">Back to the story</button></div></div>
         <div class="choices" id="ch"></div><div class="praise" id="pr"></div></div>`, { name: 'Listen', at: (q + 1) / (st.qs.length + 1) });
-      $('#again').onclick = () => say(qid); $('#st').onclick = () => story(q); say(qid);
-      answers($('#ch'), x, qid, (praise, clip) => { $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => ask(q + 1); bringNext(); say(clip) });
+      const rec = watch(qid, { n: plays });
+      $('#again').onclick = () => { more(rec.help, 'r'); say(qid) }; $('#st').onclick = () => story(q); say(qid);
+      answers($('#ch'), x, qid, rec, (praise, clip) => { $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => ask(q + 1); bringNext(); say(clip) });
     }
     function script() {
       const who = { n: '', kip: 'Kip', luna: 'Luna', toby: 'Toby', bo: 'Bo', dot: L.id === 2 ? 'Bird' : 'Dot', mom: 'Mom', green: 'Mr. Green' };
@@ -223,13 +250,18 @@ const PLAY = {
 function grownups() {
   const groups = L => [['Choose', L.choose.map((x, i) => [`l${L.id}-c${i}`, x])], ['Read', L.read.parts.flatMap((p, i) => p.qs.map((x, j) => [`l${L.id}-r${i}-q${j}`, x]))], ['Listen', L.listen.qs.map((x, i) => [`l${L.id}-l-q${i}`, x])]];
   const miss = LESSONS.flatMap(L => groups(L).flatMap(([g, l]) => l.filter(([k]) => S.first[k] && !S.first[k].ok).map(([k, x]) => ({ L, g, x, said: S.first[k].said }))));
-  const last = plan().filter(s => !s.done).pop();
+  const last = plan().filter(s => !s.done).pop(), A = analyse(S);
   show(`<div class="gp"><h2>For grown-ups</h2>
   <section class="card" id="sync" aria-live="polite"></section>
   <section class="card"><h3>Plan the days</h3><div class="fields"><label for="start">Start date<input type="date" id="start" value="${esc(S.plan.start)}"></label>
     <div><b id="wl">Lesson days</b><div class="wk" role="group" aria-labelledby="wl">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<button data-d="${i}" aria-pressed="${S.plan.days.includes(i)}">${d}</button>`).join('')}</div></div></div>
     <p id="ends" style="margin-top:12px">${last ? `At this pace the last lesson is on ${nice(last.date) === 'Today' ? 'today' : nice(last.date)}. A missed day moves the plan by itself.` : 'All ten days are finished.'}</p></section>
   <section class="card"><h3>Right on the first try</h3><div class="res">${LESSONS.map(L => `<div><b>Lesson ${L.id}: ${L.title}</b>${groups(L).map(([g, l]) => { const did = l.filter(([k]) => S.first[k]); return `<span><small>${g}</small><b>${did.length ? `${did.filter(([k]) => S.first[k].ok).length} of ${did.length}` : 'Not yet'}</b></span>` }).join('')}</div>`).join('')}</div></section>
+  <section class="card"><h3>Strong and weak points</h3>${A.skills.length ? `<p class="note">First tries, counting the last ${RECENT} answers for each skill.</p><div class="skills">${A.skills.filter(s => s.level !== 'new').map(s => `<div class="${s.level}"><b>${s.name}</b><span class="meter"><i style="width:${Math.round(s.right / s.of * 100)}%"></i></span><span>${s.right} of ${s.of}</span><em>${LEVELS[s.level]}</em></div>`).join('')}</div>
+    ${A.skills.some(s => s.level === 'new') ? `<p class="note">Fewer than three answers so far: ${A.skills.filter(s => s.level === 'new').map(s => `${s.name} (${s.right} of ${s.of})`).join('; ')}.</p>` : ''}
+    ${A.alone.of ? `<p class="note">Reading: he got ${A.alone.right} of ${A.alone.of} right with no lines or answers read to him by the app.</p>` : ''}` : '<p>Skills such as "a and an" or "telling the time" will show here after the first lesson.</p>'}</section>
+  <section class="card"><h3>Plan the next lessons</h3><p>This report lists every skill, what he picked when he missed, how long he took and how much he needed to hear. Paste it to Claude and ask for the next lessons. It has no name in it.</p>
+    <div class="row left"><button class="btn" id="copy" ${A.total ? '' : 'disabled'}>Copy report</button><span id="copied" role="status"></span></div><textarea id="report" readonly hidden aria-label="Report"></textarea></section>
   <section class="card"><h3>Practice these again</h3>${miss.length ? `<ul class="miss">${miss.map(m => `<li>${m.x.a ? esc(m.x.a) + ' ' : ''}${esc(m.x.q).replace('___', '____')} <b>${esc(m.x.c[0])}</b> (picked: ${esc(m.said)})${m.x.why ? `<br>${esc(m.x.why)}` : ''}</li>`).join('')}</ul>` : '<p>Missed questions will show here, with the answer that was picked.</p>'}</section>
   <section class="card"><h3>How to help</h3><ul>
     <li>Read: let him try each line first. Then tap the line to hear it.</li>
@@ -239,6 +271,11 @@ function grownups() {
   <section class="card"><h3>About the test</h3><p>Eiken Grade 5 has reading and listening parts, all multiple choice. The questions here follow its level and topics but are easier in form: three choices, pictures, and no time limit. The stories are longer than the ones on the test.</p></section>
   <section class="card"><h3>Start over</h3><p>This clears the stars and answers${online.email ? ' on every device that is signed in' : ''}. The lesson days stay.</p><div class="row left" id="rs"><button class="btn alt" id="reset">Clear all progress</button></div></section></div>`, { name: 'Grown-ups', at: LESSONS.flatMap(L => NAMES.filter(n => isDone(L.id, n))).length / 20 });
   syncCard();
+  $('#copy').onclick = async () => {
+    const text = reportText(S, ymd());
+    try { await navigator.clipboard.writeText(text); $('#copied').textContent = 'Copied. Now paste it in the chat.' }
+    catch { const t = $('#report'); t.hidden = false; t.value = text; t.focus(); t.select(); $('#copied').textContent = 'Select all of this text and copy it.' }
+  };
   $('#start').onchange = e => { if (e.target.value) { S.plan = { ...S.plan, start: e.target.value, at: Date.now() }; save(); grownups() } };
   $$('[data-d]').forEach(b => b.onclick = () => { const d = +b.dataset.d, a = S.plan.days; const n = a.includes(d) ? a.filter(x => x !== d) : [...a, d]; if (!n.length) return; S.plan = { ...S.plan, days: n, at: Date.now() }; save(); const y = scrollY; grownups(); scrollTo(0, y); $(`[data-d="${d}"]`).focus() });
   $('#reset').onclick = () => { $('#rs').innerHTML = '<b>Clear every star and answer?</b><button class="btn" id="yes">Yes, clear</button><button class="btn alt" id="no">Keep</button>'; $('#yes').onclick = () => { Store.clear(); grownups() }; $('#no').onclick = grownups };

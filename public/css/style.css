@@ -161,3 +161,13 @@ input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:2px
   .rd .lines button{font-size:22px;min-height:44px;padding:2px 6px}.rd .card{padding:8px 12px}
   .btn{min-height:48px;font-size:19px;padding:8px 20px}
 }
+
+/* Strong and weak points */
+.note{color:var(--soft);font-size:16px;margin-bottom:12px}.skills~.note{margin:12px 0 0}
+.skills{display:grid;gap:4px}
+.skills div{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) 58px 128px;gap:12px;align-items:center;padding:8px 0;border-top:2px solid var(--line)}
+.skills em{font-style:normal;font-weight:700;font-size:15px}
+.meter{height:14px;border-radius:8px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;border-radius:8px;background:var(--teal)}
+.skills .weak .meter i{background:var(--go)}.skills .weak em{color:light-dark(#b02a19,#ffb3a6)}
+#report{width:100%;height:220px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--bg);border:2px solid var(--teal);border-radius:12px;padding:10px}
+@media(max-width:600px){.skills div{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.skills .meter{grid-row:2;align-self:center}.skills em{grid-column:2;grid-row:2}}
