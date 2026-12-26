@@ -12,7 +12,7 @@ A picture-heavy English course for a young child getting ready for the Eiken Gra
 
 Made for phones and iPads, upright or sideways. It can be added to the Home Screen.
 
-Progress is saved in the browser. If a grown-up signs in with Google, it is also saved online and shared between devices.
+Only the sign-in page shows until a grown-up signs in with an allowed Google account. Progress is saved online and shared between devices. If the internet drops while it is open, answers are kept on the device and sent later.
 
 ## Put it online
 

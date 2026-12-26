@@ -6,7 +6,7 @@ const ear = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]] } return a };
-const S = Store.state, ymd = Store.today, save = () => Store.save();
+const online = Store.online, S = Store.state, ymd = Store.today, save = () => Store.save();
 const isDone = (id, step) => !!S.done[`${id}-${step}`];
 const lessonDone = L => NAMES.every(n => isDone(L.id, n));
 const nextStep = () => { for (const L of LESSONS) for (const n of NAMES) if (!isDone(L.id, n)) return [L, n]; return null };
@@ -292,43 +292,49 @@ function clipsFor(L, step) {
     listen: () => [...st.scenes.map((_, i) => `${p}story${i}`), ...st.qs.flatMap((q, i) => [`${p}l-q${i}`, ...w(q)])]
   }[step](), ...more];
 }
+// The only page shown to someone who has not signed in.
+function signInPage() {
+  const st = online.status, note = online.error || {
+    denied: 'That Google account is not on the allowed list.', setup: 'Sign-in is not set up yet. See SETUP.md in the project.', waiting: 'The server cannot be reached. Check the internet and try again.'
+  }[st] || '';
+  show(`<div class="gate">${scene('hero').replace('role="img"', 'preserveAspectRatio="xMidYMax slice" aria-hidden="true"')}
+    <div class="door">${dino('kip', 'aria-hidden="true"')}<h1>Dino English</h1>
+      ${note ? `<p class="err" role="alert">${esc(note)}</p>` : `<p>${st === 'checking' ? 'Opening...' : 'A grown-up needs to sign in first.'}</p>`}
+      ${st === 'checking' || st === 'setup' ? '' : st === 'waiting' ? '<button class="btn" id="retry">Try again</button>' : `<button class="btn alt" id="gin">${GOOGLE}Continue with Google</button>`}</div></div>`);
+  if ($('#gin')) $('#gin').onclick = async e => { e.currentTarget.disabled = true; if (st === 'denied') await Store.signOut(); Store.signIn() };
+  if ($('#retry')) $('#retry').onclick = () => { online.status = 'checking'; signInPage(); Store.sync() };
+}
+let wasOpen = null;
 function route() {
+  wasOpen = Store.open();
+  if (!wasOpen) return signInPage();
   const h = location.hash.slice(1), m = h.match(/^l([1-5])-(words|choose|read|listen)$/);
   if (m) { const L = LESSONS[m[1] - 1]; PLAY[m[2]](L); preload(clipsFor(L, m[2])) } else if (h === 'grown-ups') grownups(); else home();
 }
 // The part of the Grown-ups page about saving online.
-const online = Store.online;
 const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-2.8-.4-4H24v7.6h12.1c-.2 1.9-1.6 4.8-4.5 6.7l6.8 5.3C42.5 36.300 45 30.900 45 24.500z"/><path fill="#34A853" d="M24 46c5.900 0 10.900-2 14.500-5.300l-6.900-5.300c-1.800 1.300-4.300 2.200-7.600 2.200-5.800 0-10.700-3.800-12.500-9.100l-7 5.400C8.100 41.100 15.400 46 24 46z"/><path fill="#FBBC05" d="M11.500 28.500c-.5-1.400-.7-2.900-.7-4.500s.3-3.100.7-4.500l-7.100-5.500C2.900 17 2 20.400 2 24s.9 7 2.400 10z"/><path fill="#EB4335" d="M24 10.400c4.100 0 6.900 1.800 8.500 3.300l6.200-6C34.900 4.200 29.900 2 24 2 15.400 2 8.100 6.900 4.400 14l7.100 5.500c1.800-5.300 6.700-9.100 12.500-9.100z"/></svg>';
 function syncCard() {
   const el = $('#sync'); if (!el) return;
   const who = esc(online.email), signedIn = !!online.email;
   const text = {
-    checking: 'Checking...', none: 'Progress is saved in this browser only.',
-    setup: 'Progress is saved in this browser. Saving online is not set up yet: see SETUP.md in the project.',
-    out: 'Progress is saved in this browser. Sign in to keep it safe and use it on your phone and iPad.',
-    denied: 'This Google account is not on the allowed list.',
+    checking: 'Checking...', none: 'Progress is saved in this browser only.', setup: 'Saving online is not set up. Progress is saved on this device.',
     saving: `Saving... (${who})`, saved: `Saved online. Signed in as ${who}.`,
-    waiting: signedIn ? `Saved on this device. It will go online when the internet is back. (${who})` : 'Progress is saved in this browser. The online copy cannot be reached right now.'
+    waiting: `Saved on this device. It will go online when the internet is back. (${who})`
   }[online.status];
   el.innerHTML = `<h3>Save progress online</h3><p>${text}</p>${online.error ? `<p class="err" role="alert">${esc(online.error)}</p>` : ''}
-    <div class="row left">${online.status === 'out' ? `<button class="btn alt" id="gin">${GOOGLE}Continue with Google</button>` : ''}${signedIn || online.status === 'denied' ? '<button class="btn alt" id="gout">Sign out</button>' : ''}</div>`;
-  if ($('#gin')) $('#gin').onclick = e => { e.currentTarget.disabled = true; Store.signIn() };
+    <div class="row left">${signedIn ? '<button class="btn alt" id="gout">Sign out</button>' : ''}</div>`;
   if ($('#gout')) $('#gout').onclick = () => Store.signOut();
 }
-// The button at the top of the home page: sign in, or a short word on how saving is going.
+// The button at the top of the home page: a short word on how saving is going.
 function accountButton() {
   const el = $('#acct'); if (!el) return;
-  if (online.status === 'out') {
-    el.innerHTML = `<button class="gu in" id="top-in" aria-label="Sign in with Google">${GOOGLE}Sign in</button>`;
-    $('#top-in').onclick = async e => { e.currentTarget.disabled = true; if (await Store.signIn('home') === false) go('grown-ups') };
-    return;
-  }
   const word = online.email ? { saving: 'Saving...', saved: 'Saved', waiting: 'Offline' }[online.status] : '';
   el.innerHTML = word ? `<button class="gu in" id="top-ok" aria-label="${word}. Signed in as ${esc(online.email)}">${online.status === 'saved' ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2b8f51"/><path d="M6.5 12.5l3.7 3.7 7.3-7.7" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}${word}</button>` : '';
   if (word) $('#top-ok').onclick = () => go('grown-ups');
 }
 // Progress from another device can arrive at any time. Only the pages that list it are drawn again, never a question.
 Store.listen(changed => {
+  if (Store.open() !== wasOpen || !wasOpen) return route(); // signed in or out, or something new to say on the sign-in page
   if (changed && !/^#l\d-/.test(location.hash)) { const y = scrollY; quiet = true; route(); quiet = false; scrollTo(0, y) }
   else { syncCard(); accountButton() }
 });
