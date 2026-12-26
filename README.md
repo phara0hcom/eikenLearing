@@ -9,17 +9,26 @@ A picture-heavy English course for a young child getting ready for the Eiken Gra
 - **Listen:** one longer dinosaur story per lesson with 5 questions, then the words to read together.
 - **Grown-ups page:** first-try scores, missed questions, and tips.
 
-Progress is saved in the browser only. Nothing is sent anywhere.
+Made for phones and iPads, upright or sideways. It can be added to the Home Screen.
 
-## Run it
+Progress is saved in the browser. If a grown-up signs in with Google, it is also saved online and shared between devices.
 
-No build step. Open `index.html`, or run `python3 -m http.server` and go to http://localhost:8000.
+## Put it online
 
-To put it online: **Settings → Pages → Deploy from a branch → main, / (root)**.
+It runs on Vercel with a Neon database and Google sign-in. Follow [SETUP.md](SETUP.md).
+
+To try the lessons without any of that, open `public/index.html`.
+
+## What is where
+
+- `public/` the app itself: plain HTML, CSS and JavaScript, no build step
+- `api/` two Vercel functions: Google sign-in, and saving progress
+- `lib/`, `drizzle/` database tables and settings
+- `tools/` makes the voices and pictures
 
 ## Change the lessons
 
-All text is in `js/content.js`. In each question the first choice is the right one; the app shuffles them.
+All text is in `public/js/content.js`. In each question the first choice is the right one; the app shuffles them.
 After changing text, record the new clips (steps are at the top of `tools/make_audio.py`).
 After adding a picture name, run `tools/build-icons.js`.
 
@@ -28,6 +37,6 @@ After adding a picture name, run `tools/build-icons.js`.
 - Stories, questions and dinosaur characters: original to this project.
 - Small pictures: [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT).
 - Voices: made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).
-- Fonts: Andika and Baloo 2 (SIL Open Font License, in `fonts/`).
+- Fonts: Andika and Baloo 2 (SIL Open Font License, in `public/fonts/`).
 
 This is unofficial practice material, not made or approved by the Eiken Foundation of Japan.

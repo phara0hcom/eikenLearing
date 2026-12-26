@@ -1,4 +1,4 @@
-"""Records audio/*.mp3 with the free Kokoro voice model. Only makes clips that are new or changed.
+"""Records public/audio/*.mp3 with the free Kokoro voice model. Only makes clips that are new or changed.
 
   pip install sherpa-onnx==1.12.40 numpy    (ffmpeg must be installed too)
   Download and unpack kokoro-en-v0_19.tar.bz2 from
@@ -8,7 +8,7 @@
 import hashlib, json, os, subprocess, sys
 import numpy as np, sherpa_onnx
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-M, OUT = sys.argv[1], os.path.join(ROOT, 'audio')
+M, OUT = sys.argv[1], os.path.join(ROOT, 'public/audio')
 # who: (speaker number, speed, pitch)
 VOICES = {'n': (3, .84, 1), 'kip': (6, .9, 1.22), 'luna': (4, .86, 1.06), 'toby': (5, .88, 1.1),
           'bo': (10, .9, 1.12), 'dot': (1, .95, 1.25), 'mom': (7, .9, 1), 'green': (9, .86, 1)}
