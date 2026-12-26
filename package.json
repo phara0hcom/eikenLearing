@@ -1,0 +1,22 @@
+{
+  "name": "dino-english",
+  "private": true,
+  "version": "1.1.0",
+  "license": "Apache-2.0",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
+    "test": "node --test test/merge.test.mjs",
+    "test:api": "node --test test/api.test.mjs",
+    "db:generate": "drizzle-kit generate --config=drizzle.config.mjs",
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate.mjs"
+  },
+  "dependencies": {
+    "better-auth": "^1.6.25",
+    "drizzle-orm": "^0.45.2",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.10"
+  }
+}

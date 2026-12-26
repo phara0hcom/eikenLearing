@@ -1,19 +1,12 @@
 {
 const app = document.getElementById('app'), live = document.getElementById('say');
-const KEY = 'dino-english-v1';
 const STEPS = { words: ['Words', 'speech-balloon'], choose: ['Choose', 'puzzle-piece'], read: ['Read', 'open-book'], listen: ['Listen', 'ear'] };
 const NAMES = Object.keys(STEPS);
 const ear = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor"/><path d="M16 8.5q3 3.5 0 7M18.5 6q5.5 6 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = (s, r = app) => r.querySelector(s), $$ = (s, r = app) => [...r.querySelectorAll(s)];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]] } return a };
-const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-// ---- Saved progress (this browser only) ----
-const fresh = () => ({ done: {}, first: {}, plan: { start: ymd(), days: [1, 3, 6] } });
-let S = fresh();
-try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.done) S = { ...S, ...x } } catch { }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch { } };
+const S = Store.state, ymd = Store.today, save = () => Store.save();
 const isDone = (id, step) => !!S.done[`${id}-${step}`];
 const lessonDone = L => NAMES.every(n => isDone(L.id, n));
 const nextStep = () => { for (const L of LESSONS) for (const n of NAMES) if (!isDone(L.id, n)) return [L, n]; return null };
@@ -36,7 +29,20 @@ function plan() {
 const nice = s => s === ymd() ? 'Today' : new Date(s + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
 // ---- Sound ----
+// iPhone and iPad only let a page start sound after a touch, so the first touch plays a silent clip
+// on the one player that is used for everything. Clips are fetched ahead so they start at once.
 const player = new Audio(); let turn = 0, stopNow = null;
+const SILENT = 'data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQgAAAAAAAAAAAAAAA==';
+const unlock = () => { removeEventListener('click', unlock, true); player.src = SILENT; player.play().catch(() => { }) };
+addEventListener('click', unlock, true);
+const ready = new Map();
+async function preload(ids) {
+  if (!location.protocol.startsWith('http')) return;
+  for (const id of ids) if (!ready.has(id)) {
+    ready.set(id, null);
+    try { const r = await fetch(`audio/${id}.mp3`); if (!r.ok) throw 0; ready.set(id, URL.createObjectURL(await r.blob())) } catch { ready.delete(id) }
+  }
+}
 function hush() { turn++; player.pause(); stopNow?.(); stopNow = null }
 function say(id) {
   hush(); const me = turn;
@@ -44,17 +50,19 @@ function say(id) {
     const end = good => { player.onended = player.onerror = null; ok(good && me === turn) };
     stopNow = () => end(false);
     player.onended = () => end(true); player.onerror = () => end(true);
-    player.src = `audio/${id}.mp3`; player.play().catch(e => { if (e.name !== 'AbortError') end(true) });
+    player.src = ready.get(id) || `audio/${id}.mp3`; player.play().catch(e => { if (e.name !== 'AbortError') end(true) });
   });
 }
 const wordId = w => 'w-' + slug(w);
 
 // ---- Screens ----
-let cleanup = null;
+let quiet = false;
 function show(html, bar) {
-  hush(); cleanup?.(); cleanup = null;
+  hush();
   app.innerHTML = (bar ? `<div class="bar"><button id="home">Home</button><b>${bar.name}</b><div class="track" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bar.at * 100)}"><i style="width:${bar.at * 100}%"></i></div></div>` : '') + html;
   if (bar) $('#home').onclick = () => go('home');
+  document.body.className = bar ? 'inside' : '';
+  if (quiet) return;
   scrollTo(0, 0);
   const h = $('h1,h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) }
 }
@@ -87,7 +95,7 @@ function answers(el, x, key, onRight) {
   $$('.pick', el).forEach(b => b.onclick = async () => {
     if (over || b.disabled) return;
     const i = +b.dataset.i;
-    if (!misses) { S.first[key] = { ok: i === 0, said: x.c[i] }; save() }
+    if (!misses) { S.first[key] = { ok: i === 0, said: x.c[i], at: Date.now() }; save() }
     if (i) {
       misses++; b.classList.add('no'); b.disabled = true; live.textContent = NUDGE; say('nudge');
       if (misses > 1) $('[data-i="0"]', el).classList.add('look');
@@ -98,9 +106,11 @@ function answers(el, x, key, onRight) {
     onRight(PRAISE[n], 'praise-' + n);
   });
 }
+// After a right answer the Next button may be below the edge of a small screen.
+const bringNext = () => $('#on')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 const nextBtn = (text = 'Next') => `<button class="btn" id="on">${text}</button>`;
 function finish(L, step) {
-  const before = lessonDone(L); S.done[`${L.id}-${step}`] ||= ymd(); save();
+  const before = lessonDone(L); const k = `${L.id}-${step}`; if (!S.done[k]) { S.done[k] = ymd(); S.doneAt[k] = Date.now() } save();
   const all = lessonDone(L), nx = NAMES[NAMES.indexOf(step) + 1], born = all && !before;
   show(`<div class="play center">${all ? dino(L.buddy, 'class="hatch" aria-hidden="true"') : `<div class="stars">${pic('star').repeat(3)}</div>`}
     <h2>${born ? 'Crack! Your egg hatched!' : all ? 'You did it again!' : 'Great job!'}</h2>
@@ -123,7 +133,7 @@ const PLAY = {
     function game(list, n) {
       if (n === 6) return finish(L, 'words');
       const [w] = list[n], opts = shuffle([list[n], ...shuffle(list.filter(x => x[0] !== w)).slice(0, 2)]);
-      show(`<div class="play"><div class="center"><h2>Listen. Tap the picture.</h2><button class="ear" id="again">${ear}Hear it</button></div>
+      show(`<div class="play two"><div class="center"><h2>Listen. Tap the picture.</h2><button class="ear" id="again">${ear}Hear it</button></div>
         <div class="choices">${opts.map(o => `<button class="word" data-w="${o[0]}" aria-label="Picture">${pic(o[1])}<span hidden>${o[0]}</span></button>`).join('')}</div><div class="praise" id="pr"></div></div>`, { name: 'Words', at: .5 + n / 12 });
       $('#again').onclick = () => say(wordId(w)); say(wordId(w));
       let over = false;
@@ -131,7 +141,7 @@ const PLAY = {
         if (over) return;
         $('span', b).hidden = false;
         if (b.dataset.w !== w) { b.style.opacity = .4; return void say(wordId(b.dataset.w)) }
-        over = true; b.classList.add('done'); $('#pr').innerHTML = nextBtn(); $('#on').onclick = () => game(list, n + 1); say('praise-' + n % 4);
+        over = true; b.classList.add('done'); $('#pr').innerHTML = nextBtn(); $('#on').onclick = () => game(list, n + 1); bringNext(); say('praise-' + n % 4);
       });
     }
   },
@@ -139,7 +149,7 @@ const PLAY = {
     if (n === L.choose.length) return finish(L, 'choose');
     const x = L.choose[n], id = `l${L.id}-c${n}`, gap = '<span class="blank" aria-label="blank">&nbsp;</span>';
     const put = s => esc(s).replace('___', gap);
-    show(`<div class="play"><div class="card center"><h2 class="sr">Question ${n + 1}. Choose the word.</h2>
+    show(`<div class="play two"><div class="card center"><h2 class="sr">Question ${n + 1}. Choose the word.</h2>
       ${x.pic ? `<div class="hint">${pic(x.pic)}</div>` : ''}
       ${x.a ? `<div class="talk"><div>${dino('toby', 'aria-hidden="true"')}<p>${put(x.a)}</p></div><div>${dino('kip', 'aria-hidden="true"')}<p>${put(x.q)}</p></div></div>` : `<p class="big">${put(x.q)}</p>`}
       <button class="ear" id="again">${ear}Hear it</button></div>
@@ -147,16 +157,16 @@ const PLAY = {
     $('#again').onclick = () => say(id + '-q'); say(id + '-q');
     answers($('#ch'), x, id, async praise => {
       const b = $('.blank'); b.textContent = x.c[0]; b.classList.add('full'); b.removeAttribute('aria-label');
-      $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => PLAY.choose(L, n + 1);
+      $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => PLAY.choose(L, n + 1); bringNext();
       $('#again').onclick = () => say(id + '-full'); say(id + '-full');
     });
   },
   read(L, n = 0) {
     const parts = L.read.parts; if (n === parts.length) return finish(L, 'read');
     const r = parts[n], id = `l${L.id}-r${n}`;
-    show(`<div class="play"><h2>${L.read.title}</h2><div class="reading"><div class="card lines">${r.t.map((t, i) => `<button data-s="${i}">${ear}<span>${t}</span></button>`).join('')}</div>
-      <div class="cover" id="cv">${egg(L.buddy, 'aria-hidden="true"')}<p>Read and answer.<br>Then see the picture!</p></div></div>
-      <div id="qs" class="play" style="padding:0;width:100%"></div></div>`, { name: 'Read', at: n / parts.length });
+    show(`<div class="play rd"><h2>${L.read.title}</h2><div class="reading"><div class="card lines">${r.t.map((t, i) => `<button data-s="${i}">${ear}<span>${t}</span></button>`).join('')}</div>
+      <div class="cover" id="cv">${egg(L.buddy, 'aria-hidden="true"')}<p>Read and answer. <br>Then see the picture!</p></div></div>
+      <div id="qs"></div></div>`, { name: 'Read', at: n / parts.length });
     $$('[data-s]').forEach(b => b.onclick = async () => { $$('.lines .on').forEach(o => o.classList.remove('on')); b.classList.add('on'); await say(`${id}-s${b.dataset.s}`); b.classList.remove('on') });
     ask(0);
     function ask(q) {
@@ -167,7 +177,7 @@ const PLAY = {
         const last = q === r.qs.length - 1;
         if (last) $('#cv').outerHTML = `<div class="pict">${scene(r.scene, r.t.join(' '))}</div>`;
         $('#pr').innerHTML = `<span>${praise}</span>${nextBtn(last ? n === parts.length - 1 ? 'Finish' : 'Read more' : 'Next question')}`;
-        $('#on').onclick = () => last ? PLAY.read(L, n + 1) : ask(q + 1); say(clip);
+        $('#on').onclick = () => last ? PLAY.read(L, n + 1) : ask(q + 1); bringNext(); say(clip);
       });
     }
   },
@@ -176,7 +186,7 @@ const PLAY = {
     story(0);
     function story(back) {
       let i = 0, on = false;
-      show(`<div class="play"><h2>${st.title}</h2><div class="pict" id="sc"></div><div class="dots" aria-hidden="true">${st.scenes.map(() => '<i></i>').join('')}</div>
+      show(`<div class="play story"><h2>${st.title}</h2><div class="pict" id="sc"></div><div class="dots" aria-hidden="true">${st.scenes.map(() => '<i></i>').join('')}</div>
         <div class="row"><button class="btn" id="pl"></button><button class="btn alt" id="re">From the start</button><button class="btn alt" id="on" ${heard ? '' : 'disabled'}>Questions</button></div></div>`, { name: 'Listen', at: back / (st.qs.length + 1) });
       const draw = () => { $('#sc').innerHTML = scene(st.scenes[i].scene, `Story picture ${i + 1}`); $$('.dots i').forEach((d, k) => d.classList.toggle('on', k === i)) };
       const label = () => $('#pl').textContent = on ? 'Stop' : i ? 'Keep listening' : 'Play the story';
@@ -197,10 +207,10 @@ const PLAY = {
     function ask(q) {
       if (q === st.qs.length) return script();
       const x = st.qs[q], qid = `l${L.id}-l-q${q}`;
-      show(`<div class="play"><div class="card center"><h2 class="big">${x.q}</h2><div class="row"><button class="ear" id="again">${ear}Hear it</button><button class="ear" id="st">Back to the story</button></div></div>
+      show(`<div class="play two"><div class="card center"><h2 class="big">${x.q}</h2><div class="row"><button class="ear" id="again">${ear}Hear it</button><button class="ear" id="st">Back to the story</button></div></div>
         <div class="choices" id="ch"></div><div class="praise" id="pr"></div></div>`, { name: 'Listen', at: (q + 1) / (st.qs.length + 1) });
       $('#again').onclick = () => say(qid); $('#st').onclick = () => story(q); say(qid);
-      answers($('#ch'), x, qid, (praise, clip) => { $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => ask(q + 1); say(clip) });
+      answers($('#ch'), x, qid, (praise, clip) => { $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => ask(q + 1); bringNext(); say(clip) });
     }
     function script() {
       const who = { n: '', kip: 'Kip', luna: 'Luna', toby: 'Toby', bo: 'Bo', dot: L.id === 2 ? 'Bird' : 'Dot', mom: 'Mom', green: 'Mr. Green' };
@@ -215,6 +225,7 @@ function grownups() {
   const miss = LESSONS.flatMap(L => groups(L).flatMap(([g, l]) => l.filter(([k]) => S.first[k] && !S.first[k].ok).map(([k, x]) => ({ L, g, x, said: S.first[k].said }))));
   const last = plan().filter(s => !s.done).pop();
   show(`<div class="gp"><h2>For grown-ups</h2>
+  <section class="card" id="sync" aria-live="polite"></section>
   <section class="card"><h3>Plan the days</h3><div class="fields"><label for="start">Start date<input type="date" id="start" value="${esc(S.plan.start)}"></label>
     <div><b id="wl">Lesson days</b><div class="wk" role="group" aria-labelledby="wl">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<button data-d="${i}" aria-pressed="${S.plan.days.includes(i)}">${d}</button>`).join('')}</div></div></div>
     <p id="ends" style="margin-top:12px">${last ? `At this pace the last lesson is on ${nice(last.date) === 'Today' ? 'today' : nice(last.date)}. A missed day moves the plan by itself.` : 'All ten days are finished.'}</p></section>
@@ -226,16 +237,53 @@ function grownups() {
     <li>If he is stuck, read the question aloud but not the answer.</li>
     ${LESSONS.map(L => `<li>Lesson ${L.id}: ${esc(L.tip)}</li>`).join('')}</ul></section>
   <section class="card"><h3>About the test</h3><p>Eiken Grade 5 has reading and listening parts, all multiple choice. The questions here follow its level and topics but are easier in form: three choices, pictures, and no time limit. The stories are longer than the ones on the test.</p></section>
-  <section class="card"><h3>Start over</h3><p>Progress is saved only in this browser.</p><div class="row" id="rs" style="justify-content:start;margin-top:12px"><button class="btn alt" id="reset">Clear all progress</button></div></section></div>`, { name: 'Grown-ups', at: LESSONS.flatMap(L => NAMES.filter(n => isDone(L.id, n))).length / 20 });
-  $('#start').onchange = e => { if (e.target.value) { S.plan.start = e.target.value; save(); grownups() } };
-  $$('[data-d]').forEach(b => b.onclick = () => { const d = +b.dataset.d, a = S.plan.days; const n = a.includes(d) ? a.filter(x => x !== d) : [...a, d]; if (!n.length) return; S.plan.days = n; save(); const y = scrollY; grownups(); scrollTo(0, y); $(`[data-d="${d}"]`).focus() });
-  $('#reset').onclick = () => { $('#rs').innerHTML = '<b>Clear every star and answer?</b><button class="btn" id="yes">Yes, clear</button><button class="btn alt" id="no">Keep</button>'; $('#yes').onclick = () => { S = { ...fresh(), plan: S.plan }; save(); grownups() }; $('#no').onclick = grownups };
+  <section class="card"><h3>Start over</h3><p>This clears the stars and answers${online.email ? ' on every device that is signed in' : ''}. The lesson days stay.</p><div class="row left" id="rs"><button class="btn alt" id="reset">Clear all progress</button></div></section></div>`, { name: 'Grown-ups', at: LESSONS.flatMap(L => NAMES.filter(n => isDone(L.id, n))).length / 20 });
+  syncCard();
+  $('#start').onchange = e => { if (e.target.value) { S.plan = { ...S.plan, start: e.target.value, at: Date.now() }; save(); grownups() } };
+  $$('[data-d]').forEach(b => b.onclick = () => { const d = +b.dataset.d, a = S.plan.days; const n = a.includes(d) ? a.filter(x => x !== d) : [...a, d]; if (!n.length) return; S.plan = { ...S.plan, days: n, at: Date.now() }; save(); const y = scrollY; grownups(); scrollTo(0, y); $(`[data-d="${d}"]`).focus() });
+  $('#reset').onclick = () => { $('#rs').innerHTML = '<b>Clear every star and answer?</b><button class="btn" id="yes">Yes, clear</button><button class="btn alt" id="no">Keep</button>'; $('#yes').onclick = () => { Store.clear(); grownups() }; $('#no').onclick = grownups };
 }
 
+// The clips one part of a lesson needs, in the order they are heard.
+function clipsFor(L, step) {
+  const p = `l${L.id}-`, more = ['nudge', ...PRAISE.map((_, i) => 'praise-' + i)], w = x => x.c.map(wordId);
+  const r = L.read.parts, st = L.listen;
+  return [...{
+    words: () => L.words.map(x => wordId(x[0])),
+    choose: () => L.choose.flatMap((x, i) => [`${p}c${i}-q`, `${p}c${i}-full`, ...w(x)]),
+    read: () => r.flatMap((x, i) => [...x.t.map((_, j) => `${p}r${i}-s${j}`), ...x.qs.flatMap((q, j) => [`${p}r${i}-q${j}`, ...w(q)])]),
+    listen: () => [...st.scenes.map((_, i) => `${p}story${i}`), ...st.qs.flatMap((q, i) => [`${p}l-q${i}`, ...w(q)])]
+  }[step](), ...more];
+}
 function route() {
   const h = location.hash.slice(1), m = h.match(/^l([1-5])-(words|choose|read|listen)$/);
-  if (m) PLAY[m[2]](LESSONS[m[1] - 1]); else if (h === 'grown-ups') grownups(); else home();
+  if (m) { const L = LESSONS[m[1] - 1]; PLAY[m[2]](L); preload(clipsFor(L, m[2])) } else if (h === 'grown-ups') grownups(); else home();
 }
+// The part of the Grown-ups page about saving online.
+const online = Store.online;
+const GOOGLE = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-2.8-.4-4H24v7.6h12.1c-.2 1.9-1.6 4.8-4.5 6.7l6.8 5.3C42.5 36.300 45 30.900 45 24.500z"/><path fill="#34A853" d="M24 46c5.900 0 10.900-2 14.500-5.300l-6.900-5.300c-1.800 1.300-4.300 2.200-7.600 2.200-5.800 0-10.700-3.800-12.500-9.100l-7 5.400C8.100 41.100 15.400 46 24 46z"/><path fill="#FBBC05" d="M11.500 28.500c-.5-1.400-.7-2.900-.7-4.500s.3-3.100.7-4.500l-7.100-5.500C2.900 17 2 20.400 2 24s.9 7 2.400 10z"/><path fill="#EB4335" d="M24 10.400c4.100 0 6.900 1.800 8.500 3.300l6.200-6C34.900 4.200 29.900 2 24 2 15.400 2 8.100 6.900 4.400 14l7.100 5.500c1.800-5.300 6.700-9.100 12.500-9.100z"/></svg>';
+function syncCard() {
+  const el = $('#sync'); if (!el) return;
+  const who = esc(online.email), signedIn = !!online.email;
+  const text = {
+    checking: 'Checking...', none: 'Progress is saved in this browser only.',
+    setup: 'Progress is saved in this browser. Saving online is not set up yet: see SETUP.md in the project.',
+    out: 'Progress is saved in this browser. Sign in to keep it safe and use it on your phone and iPad.',
+    denied: 'This Google account is not on the allowed list.',
+    saving: `Saving... (${who})`, saved: `Saved online. Signed in as ${who}.`,
+    waiting: signedIn ? `Saved on this device. It will go online when the internet is back. (${who})` : 'Progress is saved in this browser. The online copy cannot be reached right now.'
+  }[online.status];
+  el.innerHTML = `<h3>Save progress online</h3><p>${text}</p>${online.error ? `<p class="err" role="alert">${esc(online.error)}</p>` : ''}
+    <div class="row left">${online.status === 'out' ? `<button class="btn alt" id="gin">${GOOGLE}Continue with Google</button>` : ''}${signedIn || online.status === 'denied' ? '<button class="btn alt" id="gout">Sign out</button>' : ''}</div>`;
+  if ($('#gin')) $('#gin').onclick = e => { e.currentTarget.disabled = true; Store.signIn() };
+  if ($('#gout')) $('#gout').onclick = () => Store.signOut();
+}
+// Progress from another device can arrive at any time. Only the pages that list it are drawn again, never a question.
+Store.listen(changed => {
+  if (changed && !/^#l\d-/.test(location.hash)) { const y = scrollY; quiet = true; route(); quiet = false; scrollTo(0, y) }
+  else syncCard();
+});
 addEventListener('hashchange', route);
+Store.start();
 route();
 }
