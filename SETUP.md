@@ -1,12 +1,12 @@
 # Putting Dino English on Vercel
 
 The same parts as pnltracker: Vercel, Neon Postgres, Drizzle, and Better Auth with Google.
-Until all of this is set, the app still works and saves in the browser only.
+Until all of this is set, the site shows only a sign-in page that says it is not set up.
 
 ## 1. Vercel project
 
 1. Go to https://vercel.com/new and import `eikenLearing`. Leave the build settings alone: `vercel.json` has them.
-2. Deploy. You now have an address such as `https://eiken-learing.vercel.app`. The lessons already work there.
+2. Deploy. You now have an address such as `https://eiken-learing.vercel.app`.
 
 ## 2. Google sign-in
 
@@ -48,7 +48,7 @@ Then **redeploy**: new variables only reach new deployments. The build log shoul
 
 ## 5. Sign in
 
-Open the site and press **Sign in** at the top, once on each device. It changes to "Saved" when it works. Stars earned on a device before signing in are added, not lost.
+Open the site and press **Continue with Google**, once on each device. Nothing else is shown before that. The top of the home page says "Saved" when saving works. Stars earned on a device before signing in are added, not lost.
 
 On an iPhone or iPad: open the site in Safari → Share → Add to Home Screen, then open it from the new icon and sign in there. The icon keeps its own sign-in, separate from Safari.
 
@@ -59,7 +59,7 @@ On an iPhone or iPad: open the site in Safari → Share → Add to Home Screen, 
 - Everyone in `ALLOWED_EMAIL` shares one progress, so both parents see the same stars.
 - Every answer is recorded: the picks in order, the time taken, and how often he used the sound for help. The newest 1,500 are kept.
 - "Clear all progress" clears it on every signed-in device.
-- Preview deployments can show the lessons, but Google sign-in works only on the addresses listed in step 2.
+- Preview deployments show only the sign-in page, because Google sign-in works only on the addresses listed in step 2.
 
 ## Run it locally
 
@@ -76,8 +76,8 @@ DATABASE_URL=postgresql://localhost/dino_test npm run test:api   # needs an empt
 
 | What you see | Why |
 |---|---|
-| "Saving online is not set up yet" | A variable is missing. The function log names it. Redeploy after adding it. |
+| "Sign-in is not set up yet" | A variable is missing. The function log names it. Redeploy after adding it. |
 | Google says `redirect_uri_mismatch` | The redirect address in step 2 is not exactly the same as your site's. |
 | "That Google account is not on the allowed list" | Add it to `ALLOWED_EMAIL` and redeploy. |
-| "The online copy cannot be reached" | The database did not answer. Check `DATABASE_URL` and the function log. |
+| "The server cannot be reached" | The database did not answer, or there is no internet. Check `DATABASE_URL` and the function log. |
 | The build says tables already exist | `DATABASE_URL` points at another app's database. |

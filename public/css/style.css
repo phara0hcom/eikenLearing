@@ -173,3 +173,10 @@ input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:2px
 .skills .weak .meter i{background:var(--go)}.skills .weak em{color:light-dark(#b02a19,#ffb3a6)}
 #report{width:100%;height:220px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--bg);border:2px solid var(--teal);border-radius:12px;padding:10px}
 @media(max-width:600px){.skills div{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.skills .meter{grid-row:2;align-self:center}.skills em{grid-column:2;grid-row:2}}
+
+/* Sign-in page */
+.gate{position:relative;min-height:100vh;min-height:100dvh;display:grid;place-items:center;overflow:hidden;padding:max(24px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));background:#0f6b66}
+.gate>svg{position:absolute;inset:0;width:100%;height:100%}
+.door{position:relative;width:min(100%,440px);background:var(--card);border-radius:32px;padding:26px 24px 32px;display:grid;justify-items:center;gap:14px;text-align:center}
+.door svg:not(.btn svg){width:150px}.door h1{font-size:44px;font-weight:800}.door p{font-size:19px;margin:0}.door .btn{font-size:21px;margin-top:6px}
+@media(max-height:520px){.door{padding:14px 20px 20px;gap:8px}.door svg:not(.btn svg){width:84px}.door h1{font-size:34px}}
