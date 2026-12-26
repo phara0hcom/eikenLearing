@@ -42,12 +42,12 @@ const Store = (() => {
     save() { keep(); if (online.email) { clearTimeout(timer); timer = setTimeout(sync, 1200) } },
     clear() { const { plan } = state; Object.assign(state, blank(), { epoch: Date.now(), plan }); this.save() },
     sync,
-    async signIn() {
+    async signIn(from = 'grown-ups') {   // comes back to the page it was pressed on
       online.error = '';
       try {
-        const r = await post('sign-in/social', { provider: 'google', callbackURL: '/?signin=done', errorCallbackURL: '/?signin=failed' });
+        const r = await post('sign-in/social', { provider: 'google', callbackURL: `/?signin=done&at=${from}`, errorCallbackURL: '/?signin=failed' });
         const { url } = await r.json(); if (!url) throw new Error('no address'); location.href = url;
-      } catch { online.error = 'Sign-in did not start. Check the internet and try again.'; tell() }
+      } catch { online.error = 'Sign-in did not start. Check the internet and try again.'; tell(); return false }
     },
     async signOut() {
       clearTimeout(timer);
@@ -59,7 +59,7 @@ const Store = (() => {
       if (q.has('signin')) {
         const why = q.get('error');
         if (why) online.error = why === 'unable_to_create_user' ? 'That Google account is not on the allowed list.' : why === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in did not work. Please try again.';
-        history.replaceState(null, '', location.pathname + '#grown-ups');
+        history.replaceState(null, '', location.pathname + (!why && q.get('at') === 'home' ? '' : '#grown-ups'));
       }
       if (!location.protocol.startsWith('http')) return void (online.status = 'none');
       sync();

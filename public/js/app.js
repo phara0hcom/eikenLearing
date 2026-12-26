@@ -72,7 +72,7 @@ function home() {
   const nx = nextStep(), days = plan(), kids = LESSONS.map(L => lessonDone(L) ? dino(L.buddy, 'class="hatched" aria-hidden="true"') : egg(L.buddy, 'class="egg" aria-hidden="true"'));
   kids.splice(2, 0, dino('kip', 'class="big" aria-hidden="true"'));
   show(`<header class="hero">${scene('hero').replace('role="img"', 'preserveAspectRatio="xMidYMax slice" aria-hidden="true"')}
-    <h1>Dino English</h1><p class="sub">Finish a lesson. Hatch an egg!</p><button class="gu" id="gu">Grown-ups</button>
+    <h1>Dino English</h1><p class="sub">Finish a lesson. Hatch an egg!</p><div class="tools"><button class="gu" id="gu">Grown-ups</button><span id="acct"></span></div>
     <div class="troop">${kids.join('')}</div>
     <button class="btn" id="next">${nx ? `Go! Lesson ${nx[0].id}: ${STEPS[nx[1]][0]}` : 'All done! Play lesson 1 again'}</button></header>
   <div class="wrap"><h2>My learning plan</h2><p class="lede">Five lessons in ten short days. Each day has two parts and takes about 10 to 15 minutes.</p>
@@ -81,7 +81,7 @@ function home() {
     <div class="days">${days.filter(s => s.L === L).map(s => `<div class="day"><b>Day ${s.n}</b> <span>${s.done ? 'Done ' + nice(s.date).replace('Today', 'today') : nice(s.date)}</span>
       <div class="steps">${s.steps.map(n => `<button class="step ${isDone(L.id, n) ? 'done' : nx && nx[0] === L && nx[1] === n ? 'next' : ''}" data-go="l${L.id}-${n}">${pic(isDone(L.id, n) ? 'star' : STEPS[n][1])}${STEPS[n][0]}${isDone(L.id, n) ? '<span class="sr">, done</span>' : ''}</button>`).join('')}</div></div>`).join('')}</div>
   </section>`).join('')}</div>`);
-  $('#gu').onclick = () => go('grown-ups');
+  $('#gu').onclick = () => go('grown-ups'); accountButton();
   $('#next').onclick = () => go(nx ? `l${nx[0].id}-${nx[1]}` : 'l1-words');
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 }
@@ -315,10 +315,22 @@ function syncCard() {
   if ($('#gin')) $('#gin').onclick = e => { e.currentTarget.disabled = true; Store.signIn() };
   if ($('#gout')) $('#gout').onclick = () => Store.signOut();
 }
+// The button at the top of the home page: sign in, or a short word on how saving is going.
+function accountButton() {
+  const el = $('#acct'); if (!el) return;
+  if (online.status === 'out') {
+    el.innerHTML = `<button class="gu in" id="top-in" aria-label="Sign in with Google">${GOOGLE}Sign in</button>`;
+    $('#top-in').onclick = async e => { e.currentTarget.disabled = true; if (await Store.signIn('home') === false) go('grown-ups') };
+    return;
+  }
+  const word = online.email ? { saving: 'Saving...', saved: 'Saved', waiting: 'Offline' }[online.status] : '';
+  el.innerHTML = word ? `<button class="gu in" id="top-ok" aria-label="${word}. Signed in as ${esc(online.email)}">${online.status === 'saved' ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2b8f51"/><path d="M6.5 12.5l3.7 3.7 7.3-7.7" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}${word}</button>` : '';
+  if (word) $('#top-ok').onclick = () => go('grown-ups');
+}
 // Progress from another device can arrive at any time. Only the pages that list it are drawn again, never a question.
 Store.listen(changed => {
   if (changed && !/^#l\d-/.test(location.hash)) { const y = scrollY; quiet = true; route(); quiet = false; scrollTo(0, y) }
-  else syncCard();
+  else { syncCard(); accountButton() }
 });
 addEventListener('hashchange', route);
 Store.start();

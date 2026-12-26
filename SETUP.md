@@ -48,7 +48,7 @@ Then **redeploy**: new variables only reach new deployments. The build log shoul
 
 ## 5. Sign in
 
-Open the site → Grown-ups → Continue with Google, once on each device. Stars earned on a device before signing in are added, not lost.
+Open the site and press **Sign in** at the top, once on each device. It changes to "Saved" when it works. Stars earned on a device before signing in are added, not lost.
 
 On an iPhone or iPad: open the site in Safari → Share → Add to Home Screen, then open it from the new icon and sign in there. The icon keeps its own sign-in, separate from Safari.
 
