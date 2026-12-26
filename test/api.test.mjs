@@ -38,7 +38,7 @@ test('both parents share one progress, and two devices are combined', async () =
   assert.deepEqual(Object.keys((await (await send(one('1-words', 10), dad.cookie)).json()).data.done), ['1-read'])
   assert.equal((await send('{', mum.cookie)).status, 400)
   assert.equal((await send('{}', mum.cookie, 'text/plain')).status, 415)
-  assert.equal((await send('"' + 'x'.repeat(300000) + '"', mum.cookie)).status, 413)
+  assert.equal((await send('"' + 'x'.repeat(600000) + '"', mum.cookie)).status, 413)
   process.env.ALLOWED_EMAIL = 'mum@example.com'
   assert.equal((await send({}, dad.cookie)).status, 403)
 })

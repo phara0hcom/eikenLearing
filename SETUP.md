@@ -48,7 +48,7 @@ Then **redeploy**: new variables only reach new deployments. The build log shoul
 
 ## 5. Sign in
 
-Open the site → Grown-ups → Continue with Google, once on each device. Stars earned on a device before signing in are added, not lost.
+Open the site and press **Sign in** at the top, once on each device. It changes to "Saved" when it works. Stars earned on a device before signing in are added, not lost.
 
 On an iPhone or iPad: open the site in Safari → Share → Add to Home Screen, then open it from the new icon and sign in there. The icon keeps its own sign-in, separate from Safari.
 
@@ -57,6 +57,7 @@ On an iPhone or iPad: open the site in Safari → Share → Add to Home Screen, 
 - Everything is saved in the browser first, so lessons keep working without internet.
 - When signed in, each change is also sent to `/api/progress`, which combines it with the saved copy.
 - Everyone in `ALLOWED_EMAIL` shares one progress, so both parents see the same stars.
+- Every answer is recorded: the picks in order, the time taken, and how often he used the sound for help. The newest 1,500 are kept.
 - "Clear all progress" clears it on every signed-in device.
 - Preview deployments can show the lessons, but Google sign-in works only on the addresses listed in step 2.
 

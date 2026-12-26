@@ -29,7 +29,9 @@ h1:focus,h2:focus{outline:none}
 .hero>svg{position:absolute;inset:0;width:100%;height:100%}
 .hero h1{position:absolute;left:max(5vw,16px,env(safe-area-inset-left));top:calc(22px + env(safe-area-inset-top));font-size:clamp(40px,7vw,64px);font-weight:800;color:#14303a}
 .hero .sub{position:absolute;left:max(5vw,16px);top:calc(clamp(70px,10vw,92px) + env(safe-area-inset-top));color:#14303a;font-size:18px}
-.gu{position:absolute;right:max(5vw,16px,env(safe-area-inset-right));top:calc(20px + env(safe-area-inset-top));min-height:44px;padding:8px 16px;border-radius:14px;background:#14303a;color:#fff;font-size:16px}
+.tools{position:absolute;right:max(5vw,16px,env(safe-area-inset-right));top:calc(20px + env(safe-area-inset-top));display:flex;flex-direction:row-reverse;gap:10px}
+.gu.in{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#14303a;font-weight:700}.gu svg{width:20px;height:20px}
+.gu{min-height:44px;padding:8px 16px;border-radius:14px;background:#14303a;color:#fff;font-size:16px}
 .troop{position:absolute;left:0;right:0;bottom:84px;display:flex;justify-content:center;align-items:flex-end;padding:0 10px}
 .troop svg{width:min(15%,150px);height:auto}.troop svg.egg{width:min(11%,96px)}.troop svg.big{width:min(22%,190px)}
 .troop .hatched{animation:hop 2.6s ease-in-out infinite}
@@ -52,7 +54,7 @@ h1:focus,h2:focus{outline:none}
 .step.done{background:var(--ok);box-shadow:inset 0 0 0 3px var(--okline)}
 .step.next{background:var(--go);color:#fff}
 @media(max-width:720px){.lesson{grid-template-columns:76px minmax(0,1fr);padding:16px;gap:8px 14px}.lesson>svg{width:76px;grid-row:auto}.days{grid-column:1/-1}}
-@media(max-width:480px){.days{grid-template-columns:1fr}.gu{top:calc(16px + env(safe-area-inset-top));padding:8px 12px;font-size:15px}.hero h1{font-size:34px}.hero .sub{top:calc(62px + env(safe-area-inset-top));font-size:16px}}
+@media(max-width:480px){.days{grid-template-columns:1fr}.tools{top:calc(16px + env(safe-area-inset-top));flex-direction:column;align-items:flex-end}.gu{padding:8px 12px;font-size:15px}.hero h1{font-size:34px}.hero .sub{top:calc(62px + env(safe-area-inset-top));font-size:16px;max-width:60%;line-height:1.3}}
 
 /* Inside a step */
 .bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:14px;background:var(--deep);color:#fff;padding:max(10px,env(safe-area-inset-top)) max(3vw,14px,env(safe-area-inset-right)) 10px max(3vw,14px,env(safe-area-inset-left))}
@@ -161,3 +163,13 @@ input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:2px
   .rd .lines button{font-size:22px;min-height:44px;padding:2px 6px}.rd .card{padding:8px 12px}
   .btn{min-height:48px;font-size:19px;padding:8px 20px}
 }
+
+/* Strong and weak points */
+.note{color:var(--soft);font-size:16px;margin-bottom:12px}.skills~.note{margin:12px 0 0}
+.skills{display:grid;gap:4px}
+.skills div{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) 58px 128px;gap:12px;align-items:center;padding:8px 0;border-top:2px solid var(--line)}
+.skills em{font-style:normal;font-weight:700;font-size:15px}
+.meter{height:14px;border-radius:8px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;border-radius:8px;background:var(--teal)}
+.skills .weak .meter i{background:var(--go)}.skills .weak em{color:light-dark(#b02a19,#ffb3a6)}
+#report{width:100%;height:220px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;color:var(--ink);background:var(--bg);border:2px solid var(--teal);border-radius:12px;padding:10px}
+@media(max-width:600px){.skills div{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.skills .meter{grid-row:2;align-self:center}.skills em{grid-column:2;grid-row:2}}

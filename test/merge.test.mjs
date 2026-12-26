@@ -28,3 +28,18 @@ test('junk is dropped', () => {
   const x = cleanProgress({ done: { '<b>': '2026-12-26', '1-words': '<img>' }, first: { __proto__: { ok: true }, 'l1-c0': { ok: 'yes' } }, plan: { start: 'x', days: [9] } })
   assert.deepEqual([x.done, x.first, x.plan], [{}, {}, null])
 })
+test('every answer from both devices is kept once, with the fuller copy of an entry', () => {
+  const e = (at, ...p) => ({ q: 'l1-c0', at, p, t: 4 })
+  const x = mergeProgress({ log: { 'a-1': e(10, 'a'), 'b-1': e(20, 'an') } }, { log: { 'a-1': e(10, 'a', 'an'), 'c-1': e(30, 'two') } })
+  assert.deepEqual(Object.keys(x.log), ['a-1', 'b-1', 'c-1'])
+  assert.deepEqual(x.log['a-1'].p, ['a', 'an'])
+  assert.deepEqual(Object.keys(mergeProgress(x, { epoch: 25 }).log), ['c-1'])
+  assert.deepEqual(cleanProgress({ log: { 'x-1': { q: '<b>', at: 1, p: ['a'] }, 'y-1': { q: 'l1-c0', at: 1, p: [] }, 'z-1': null } }).log, {})
+})
+test('a very long record keeps the newest answers', () => {
+  const log = (from) => Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`k${from + i}-1`, { q: 'l1-c0', at: from + i, p: ['a'] }]))
+  const x = mergeProgress({ log: log(1) }, { log: log(1001) })
+  assert.equal(Object.keys(x.log).length, 1500); assert.ok(x.log['k2000-1'] && !x.log['k500-1'])
+  assert.ok(JSON.stringify(x).length < 400_000)
+  assert.deepEqual(x, mergeProgress({ log: log(1001) }, { log: log(1) }))
+})

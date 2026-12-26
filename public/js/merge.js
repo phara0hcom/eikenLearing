@@ -1,15 +1,23 @@
 // Combines two copies of the progress. The browser and the server both use this file.
 {
-const STEP = /^[1-9]\d?-(words|choose|read|listen)$/, QUESTION = /^l[1-9]\d?-[a-z0-9-]{1,20}$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
+const STEP = /^[1-9]\d?-(words|choose|read|listen)$/, QUESTION = /^l[1-9]\d?-[a-z0-9-]{1,40}$/, ENTRY = /^[a-z0-9]{1,10}-[a-z0-9]{1,8}$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
 const num = (x, or = 0) => Number.isFinite(x) && x >= 0 ? x : or;
 const isDay = d => typeof d === 'string' && DAY.test(d) && !Number.isNaN(Date.parse(d));
+const LOG_MAX = 1500;                  // about 20 rounds of all five lessons; the oldest go first
+const count = (x, top) => Math.min(top, Math.round(num(x)));
 const entries = o => o && typeof o === 'object' ? Object.entries(o).slice(0, 2000) : [];
 
 // Keeps only what the app knows. Older copies had no times, so one is worked out from the day.
 function cleanProgress(x) {
-  const out = { v: 2, epoch: num(x?.epoch), done: {}, doneAt: {}, first: {}, plan: null };
+  const out = { v: 2, epoch: num(x?.epoch), done: {}, doneAt: {}, first: {}, log: {}, plan: null };
   for (const [k, d] of entries(x?.done)) if (STEP.test(k) && isDay(d)) { out.done[k] = d; out.doneAt[k] = num(x.doneAt?.[k], Date.parse(d)) }
   for (const [k, f] of entries(x?.first)) if (QUESTION.test(k) && typeof f?.ok === 'boolean') out.first[k] = { ok: f.ok, said: String(f.said ?? '').slice(0, 80), at: num(f.at, 1) };
+  // One entry for each time a question is answered: q question, at when, p picks in order, t seconds to the first pick,
+  // and the help used before the answer: l lines heard, w answers heard, r question heard again, n whole-story plays.
+  for (const [k, e] of entries(x?.log)) {
+    if (!ENTRY.test(k) || !QUESTION.test(e?.q) || !Array.isArray(e.p) || !e.p.length || !(num(e.at) > 0)) continue;
+    out.log[k] = { q: e.q, at: e.at, p: e.p.slice(0, 3).map(s => String(s).slice(0, 80)), t: count(e.t, 600), l: count(e.l, 99), w: count(e.w, 99), r: count(e.r, 99), n: count(e.n, 99) };
+  }
   const p = x?.plan, days = Array.isArray(p?.days) ? [...new Set(p.days)].filter(d => Number.isInteger(d) && d >= 0 && d <= 6).sort() : [];
   if (isDay(p?.start) && days.length) out.plan = { start: p.start, days, at: num(p.at) };
   return out;
@@ -25,6 +33,10 @@ function mergeProgress(a, b) {
     for (const k in s.first) if (s.first[k].at >= out.epoch && !(out.first[k]?.at >= s.first[k].at)) out.first[k] = s.first[k];
     if (s.plan && (!out.plan || s.plan.at > out.plan.at || (s.plan.at === out.plan.at && s.plan.start < out.plan.start))) out.plan = s.plan;
   }
+  // The same entry can be on two devices with one of them older, so the one with more picks is kept.
+  const log = {};
+  for (const s of [a, b]) for (const k in s.log) if (s.log[k].at >= out.epoch && !(log[k]?.p.length >= s.log[k].p.length)) log[k] = s.log[k];
+  for (const k of Object.keys(log).sort((x, y) => log[y].at - log[x].at || (x < y ? 1 : -1)).slice(0, LOG_MAX).reverse()) out.log[k] = log[k];
   return out;
 }
 globalThis.cleanProgress = cleanProgress; globalThis.mergeProgress = mergeProgress;
