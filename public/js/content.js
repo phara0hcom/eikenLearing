@@ -180,7 +180,7 @@ const LESSONS = [
     {s:'who', q:'Who is first?', c:['Luna','Kip','Toby'], p:['dino:luna','dino:kip','dino:toby']}
   ]}
 },
-// ---- Lessons 6 to 10: 12 words, 4 choices, longer texts, and a story at the end that is only for reading ----
+// ---- Lessons 6 to 10: 12 words, 4 choices, longer texts, and a story at the end to read alone ----
 {
   id: 6, title: 'A Day in Town', buddy: 'finn',
   goals: ['Places in town', 'Where? Who? How many?', 'I go, he goes'],
@@ -227,6 +227,11 @@ const LESSONS = [
     {scene:'s6c', t:['Next, a cat gets in.','"Where do you want to go?" asks Pip.','"Meow," says the cat.','Pip does not know that place.']},
     {scene:'s6d', t:['They drive to the bank. "No," says the cat.','They drive to the castle. "No," says the cat.','They drive to the fish store.','"Meow! Yes!" says the cat.']},
     {scene:'s6e', t:['The cat buys two big fish.','It gives one fish to Pip.','"Thank you very much!" says Pip.','It is the best lunch in town.']}
+  ], qs: [
+    {s:'who', q:'Who gets in the taxi first?', c:['A doctor','A cat','A teacher','A farmer']},
+    {s:'place', q:'Where does the cat want to go?', c:['To the fish store','To the bank','To the castle','To the hospital']},
+    {s:'num', q:'How many fish does the cat buy?', c:['Two','One','Three','Four'], p:['keycap-2','keycap-1','keycap-3','keycap-4']},
+    {s:'what', q:'What does the cat give to Pip?', c:['A fish','A ticket','A map','A hat'], p:['fish','ticket','world-map','top-hat']}
   ]}
 },
 {
@@ -275,6 +280,11 @@ const LESSONS = [
     {scene:'s7c', t:['A cold bird looks at Dot.','"Can I come in?" it asks.','"Yes, you can," says Dot.','The bird jumps into the coat.']},
     {scene:'s7d', t:['A cold cat comes in, too.','Then a cold rabbit comes in.','Look at all the feet!','Now the coat is walking on twelve feet.']},
     {scene:'s7e', t:['Luna sees them and laughs.','"Is the coat too big?" she asks.','"No, it isn\'t," says Dot.','"It is just right for four friends!"']}
+  ], qs: [
+    {s:'who', q:'Who is tall?', c:['Luna','Dot','The cat','The bird'], p:['dino:luna','dino:dot','cat','bird']},
+    {s:'place', q:'Where does Dot walk?', c:['To the park','To school','To the store','To the station']},
+    {s:'what', q:'What comes into the coat first?', c:['A bird','A cat','A rabbit','A fish'], p:['bird','cat','rabbit','fish']},
+    {s:'num', q:'How many feet does the coat walk on?', c:['Twelve','Two','Eight','Ten']}
   ]}
 },
 {
@@ -323,6 +333,11 @@ const LESSONS = [
     {scene:'s8c', t:['"I like fish," says Bo.','He puts a fish on the pizza.','Now the pizza looks very funny.']},
     {scene:'s8d', t:['They cook it for ten minutes.','Ding! The pizza is hot.','They look at it. They look at it again.','Who wants to eat it?']},
     {scene:'s8e', t:['Dot comes in. She is hungry.','She eats one piece. Then she eats two more.','"Yum!" says Dot.','"I love fish and banana pizza!"']}
+  ], qs: [
+    {s:'time', q:'What day is it?', c:['Friday','Sunday','Monday','Saturday']},
+    {s:'what', q:'What does Zuzu put on the pizza?', c:['Bananas','Cheese','A fish','Tomatoes'], p:['banana','cheese-wedge','fish','tomato']},
+    {s:'time', q:'How long do they cook the pizza?', c:['For ten minutes','For two minutes','For five minutes','For twenty minutes']},
+    {s:'who', q:'Who eats the pizza?', c:['Dot','Bo','Toby','Zuzu'], p:['dino:dot','dino:bo','dino:toby','dino:zuzu']}
   ]}
 },
 {
@@ -371,6 +386,11 @@ const LESSONS = [
     {scene:'s9c', t:['The friends go to the park.','They play for the birds.','The birds fly away.','"Birds don\'t like music," says Kip.']},
     {scene:'s9d', t:['Then they go to the farm.','They play for the cows.','The cows sit down and listen.','They like it very much!']},
     {scene:'s9e', t:['The next day, the farmer comes to town.','"My cows are happy," he says.','"They give a lot of milk now."','"Please play for them every day!"']}
+  ], qs: [
+    {s:'what', q:'What does Pip play?', c:['The violin','The drum','The piano','The guitar'], p:['violin','drum','musical-keyboard','guitar']},
+    {s:'verb', q:"What can't Mr. Green do?", c:['Read his book','Play the drum','Go outside','Sing a song']},
+    {s:'verb', q:'What do the birds do?', c:['They fly away.','They sit down.','They sing.','They sleep.']},
+    {s:'who', q:'Who likes the music very much?', c:['The cows','The birds','Mr. Green','The cat']}
   ]}
 },
 {
@@ -420,6 +440,11 @@ const LESSONS = [
     {scene:'s10c', t:['Bo finds a long white shell.','He puts it on his ear.','"I can hear the sea!" he says.','"The shell is singing!"']},
     {scene:'s10d', t:['Nova gives a shell to everyone.','"Listen to it at home," she says.','"Then you can hear my island."']},
     {scene:'s10e', t:['The boat comes at seven in the morning.','"Goodbye, Nova! See you next summer!"','Kip looks back at the small island.','A little green light says goodbye.']}
+  ], qs: [
+    {s:'ing', q:'What is Luna counting?', c:['The stars','The shells','The boats','The fish'], p:['glowing-star','spiral-shell','sailboat','fish']},
+    {s:'what', q:'What does Bo find?', c:['A shell','A star','A crab','A light'], p:['spiral-shell','glowing-star','crab','light-bulb']},
+    {s:'what', q:'What can Bo hear in the shell?', c:['The sea','A bird','The wind','A train']},
+    {s:'time', q:'When does the boat come?', c:['In the morning','In the afternoon','In the evening','At night']}
   ]}
 }];
 
@@ -452,6 +477,7 @@ function allClips() {
     L.listen.scenes.forEach((s, i) => add(`${p}-story${i}`, s.s));
     L.listen.qs.forEach((x, i) => { add(`${p}-l-q${i}`, [['n', x.q]]); x.c.forEach(c => add('w-' + slug(c), [['n', c]])); });
     L.story?.pages.forEach((g, i) => g.t.forEach((t, j) => add(`${p}-p${i}-s${j}`, [['n', t]])));
+    L.story?.qs.forEach((x, i) => { add(`${p}-s-q${i}`, [['n', x.q]]); x.c.forEach(c => add('w-' + slug(c), [['n', c]])); });
   }
   // Every single word in the stories, for a tap on it.
   for (const L of LESSONS) for (const t of [...L.listen.scenes.flatMap(s => s.s.map(x => x[1])), ...(L.story?.pages.flatMap(g => g.t) || [])])
@@ -470,6 +496,7 @@ function allQuestions() {
     L.choose.forEach((x, i) => add(`c${i}`, 'Choose', x));
     L.read.parts.forEach((r, i) => r.qs.forEach((x, j) => add(`r${i}-q${j}`, 'Read', x)));
     L.listen.qs.forEach((x, i) => add(`l-q${i}`, 'Listen', x));
+    L.story?.qs.forEach((x, i) => add(`s-q${i}`, 'Story', x));
   }
   return out;
 }

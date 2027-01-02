@@ -34,8 +34,8 @@ test('a removed card stays removed, and two devices agree', () => {
 })
 test('new lessons: four different choices, and every picture word has a card picture', () => {
   for (const L of content.LESSONS.slice(5)) {
-    for (const x of [...L.choose, ...L.read.parts.flatMap((p) => p.qs), ...L.listen.qs]) { assert.equal(new Set(x.c).size, 4, x.q); assert.ok(content.SKILLS[x.s]); if (x.p) assert.equal(x.p.length, 4) }
-    assert.equal(L.words.length, 12); assert.equal(L.story.pages.length, 5)
+    for (const x of [...L.choose, ...L.read.parts.flatMap((p) => p.qs), ...L.listen.qs, ...L.story.qs]) { assert.equal(new Set(x.c).size, 4, x.q); assert.ok(content.SKILLS[x.s]); if (x.p) assert.equal(x.p.length, 4) }
+    assert.equal(L.words.length, 12); assert.equal(L.story.pages.length, 5); assert.equal(L.story.qs.length, 4)
   }
   assert.equal(c.cardPic('carrots'), 'carrot'); assert.equal(c.cardPic('the moon'), 'crescent-moon'); assert.equal(c.cardPic('kind'), '')
 })

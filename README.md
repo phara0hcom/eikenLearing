@@ -7,7 +7,7 @@ A picture-heavy English course for a young child getting ready for the Eiken Gra
 - **Choose:** 5 fill-in-the-blank questions per lesson (8 or 9 with four choices from lesson 6), in the style of the test.
 - **Read:** 3 short sections per lesson with 4 to 6 questions. The picture opens after the answer.
 - **Listen:** one longer dinosaur story per lesson with 5 questions, then the words to read together.
-- **Story:** from lesson 6, a five-page story at the end that is only for reading. Tap a word to hear it; hold it down or right-click it to add it to the word cards.
+- **Story:** from lesson 6, a five-page story at the end to read alone, then 4 questions about it. Tap a word to hear it; hold it down or right-click it to add it to the word cards.
 - **Word cards:** missed words come here by themselves. A card comes back after 1, 3 and 7 days, and is learned after four good reads.
 - **Grown-ups page:** first-try scores, strong and weak points by skill, missed questions, and tips.
 - **Report:** "Copy report" gives a text summary to plan the next lessons from.

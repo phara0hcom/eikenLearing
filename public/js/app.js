@@ -311,16 +311,27 @@ const PLAY = {
       $('#on').onclick = () => finish(L, 'listen');
     }
   },
-  // The last part of a lesson: a story only for reading. No questions.
-  story(L, n = 0) {
-    const pages = L.story.pages; if (n === pages.length) return finish(L, 'story');
+  // The last part of a lesson: a story to read alone, then questions about it. Nothing is read out unless he asks.
+  // `help` counts the lines (l) and words (n) he listened to, which are saved with each answer.
+  story(L, n = 0, help = { l: 0, n: 0 }, from = 0) {
+    const pages = L.story.pages, total = pages.length + L.story.qs.length;
+    if (n === pages.length) return ask(from);
     const g = pages[n], id = `l${L.id}-p${n}`, end = n === pages.length - 1;
     show(`<div class="play tale"><h2>${L.story.title}</h2>${n ? '' : WORD_TIP}<div class="reading"><div class="pict">${scene(g.scene, `Picture for page ${n + 1}`)}</div>
       <div class="card tell">${g.t.map((t, i) => `<p><button class="ear" data-s="${i}" aria-label="Hear line ${i + 1}">${ear}</button><span>${wordy(t, `${id}-s${i}`)}</span></p>`).join('')}</div></div>
-      <div class="row">${n ? '<button class="btn alt" id="back">Back</button>' : ''}<button class="btn" id="on">${end ? 'The end' : 'Next page'}</button></div></div>`, { name: 'Story', at: n / pages.length });
-    wireWords();
-    $$('[data-s]').forEach(b => b.onclick = () => say(`${id}-s${b.dataset.s}`));
-    $('#on').onclick = () => PLAY.story(L, n + 1); if (n) $('#back').onclick = () => PLAY.story(L, n - 1);
+      <div class="row">${n ? '<button class="btn alt" id="back">Back</button>' : ''}<button class="btn" id="on">${end ? 'Questions' : 'Next page'}</button></div></div>`, { name: 'Story', at: n / total });
+    wireWords(() => help.n++);
+    $$('[data-s]').forEach(b => b.onclick = () => { help.l++; say(`${id}-s${b.dataset.s}`) });
+    $('#on').onclick = () => PLAY.story(L, n + 1, help, from); if (n) $('#back').onclick = () => PLAY.story(L, n - 1, help, from);
+    function ask(q) {
+      if (q === L.story.qs.length) return finish(L, 'story');
+      const x = L.story.qs[q], qid = `l${L.id}-s-q${q}`;
+      show(`<div class="play two"><div class="card center"><h2 class="big">${x.q}</h2><div class="row"><button class="ear" id="again">${ear}Help me</button><button class="ear" id="st">Back to the story</button></div></div>
+        <div class="choices" id="ch"></div><div class="praise" id="pr"></div></div>`, { name: 'Story', at: (pages.length + q) / total });
+      const rec = watch(qid, { ...help });
+      $('#again').onclick = () => { more(rec.help, 'r'); say(qid) }; $('#st').onclick = () => PLAY.story(L, 0, help, q);
+      answers($('#ch'), x, qid, rec, (praise, clip) => { $('#pr').innerHTML = `<span>${praise}</span>${nextBtn(q === L.story.qs.length - 1 ? 'The end' : 'Next')}`; $('#on').onclick = () => ask(q + 1); bringNext(); say(clip) });
+    }
   }
 };
 
@@ -331,7 +342,7 @@ const hasCard = w => { const c = S.cards[cardKey(w)]; return !!c && !c.gone };
 // Missed words get their card as soon as the answer is known, and when progress arrives from another device.
 function takeMisses() { if (cardsFromMisses(S)) save() }
 const wordy = (t, clip = '') => `<span class="sent" data-x="${esc(t)}" data-c="${clip}">${pieces(t).map(([x, word]) => word ? `<button class="w${hasCard(x) ? ' in' : ''}" data-w="${esc(x)}">${esc(x)}</button>` : esc(x)).join('')}</span>`;
-function wireWords() {
+function wireWords(heard = () => { }) { // `heard` is called for each word he listens to
   const bar = document.createElement('div'); bar.className = 'wordbar'; bar.hidden = true; bar.setAttribute('role', 'status'); app.append(bar);
   const mark = k => $$('.w').forEach(b => cardKey(b.dataset.w) === k && b.classList.toggle('in', hasCard(b.dataset.w)));
   const open = (b, note = '') => {
@@ -339,13 +350,13 @@ function wireWords() {
     bar.hidden = false;
     bar.innerHTML = `${p ? pic(p) : ''}<b>${esc(w)}</b><span class="note">${note}</span><button class="ear" id="wh" aria-label="Hear ${esc(w)}">${ear}</button><button class="btn ${on ? 'alt' : ''}" id="wa">${on ? 'Remove card' : 'Add to cards'}</button>`;
     paint(bar);
-    $('#wh').onclick = () => sayWord(b.dataset.w);
+    $('#wh').onclick = () => { heard(); sayWord(b.dataset.w) };
     $('#wa').onclick = () => { if (on) { removeCard(S, cardKey(w)); save(); mark(cardKey(w)); open(b, 'Removed') } else add(b) };
   };
   const add = b => {
     const s = b.closest('.sent'), was = hasCard(b.dataset.w);
     if (!was) { addCard(S, b.dataset.w, s.dataset.x.replace(/^"|"$/g, ''), s.dataset.c); save(); mark(cardKey(b.dataset.w)) }
-    open(b, was ? 'Already in the cards' : 'Added to the cards!'); sayWord(b.dataset.w);
+    open(b, was ? 'Already in the cards' : 'Added to the cards!'); heard(); sayWord(b.dataset.w);
   };
   let timer = 0, held = 0, which = null, x0 = 0, y0 = 0;
   const stop = () => { clearTimeout(timer); timer = 0 };
@@ -356,7 +367,7 @@ function wireWords() {
     // A right-click, or the long press of Android, which would otherwise open a menu.
     b.oncontextmenu = e => { e.preventDefault(); stop(); if (which !== b || Date.now() - held > 900) { held = Date.now(); which = b; add(b) } };
     b.onclick = () => { if (which === b && Date.now() - held < 900) return; // the end of a long press
-      open(b); sayWord(b.dataset.w) };
+      open(b); heard(); sayWord(b.dataset.w) };
   });
 }
 
@@ -408,7 +419,7 @@ function practice(list, i = 0, again = [], right = 0) {
 }
 
 function grownups() {
-  const groups = L => [['Choose', L.choose.map((x, i) => [`l${L.id}-c${i}`, x])], ['Read', L.read.parts.flatMap((p, i) => p.qs.map((x, j) => [`l${L.id}-r${i}-q${j}`, x]))], ['Listen', L.listen.qs.map((x, i) => [`l${L.id}-l-q${i}`, x])]];
+  const groups = L => [['Choose', L.choose.map((x, i) => [`l${L.id}-c${i}`, x])], ['Read', L.read.parts.flatMap((p, i) => p.qs.map((x, j) => [`l${L.id}-r${i}-q${j}`, x]))], ['Listen', L.listen.qs.map((x, i) => [`l${L.id}-l-q${i}`, x])], ...(L.story ? [['Story', L.story.qs.map((x, i) => [`l${L.id}-s-q${i}`, x])]] : [])];
   const miss = LESSONS.flatMap(L => groups(L).flatMap(([g, l]) => l.filter(([k]) => S.first[k] && !S.first[k].ok).map(([k, x]) => ({ L, g, x, said: S.first[k].said }))));
   const last = plan().filter(s => !s.done).pop(), A = analyse(S);
   show(`<div class="gp"><h2>For grown-ups</h2>
@@ -423,7 +434,7 @@ function grownups() {
   <section class="card"><h3>Right on the first try</h3><div class="res">${LESSONS.filter(L => L.id === 1 || stepsOf(L).some(n => isDone(L.id, n)) || groups(L).some(([, l]) => l.some(([k]) => S.first[k]))).map(L => `<div><b>Lesson ${L.id}: ${L.title}</b>${groups(L).map(([g, l]) => { const did = l.filter(([k]) => S.first[k]); return `<span><small>${g}</small><b>${did.length ? `${did.filter(([k]) => S.first[k].ok).length} of ${did.length}` : 'Not yet'}</b></span>` }).join('')}</div>`).join('')}</div></section>
   <section class="card"><h3>Strong and weak points</h3>${A.skills.length ? `<p class="note">First tries, counting the last ${RECENT} answers for each skill.</p><div class="skills">${A.skills.filter(s => s.level !== 'new').map(s => `<div class="${s.level}"><b>${s.name}</b><span class="meter"><i style="width:${Math.round(s.right / s.of * 100)}%"></i></span><span>${s.right} of ${s.of}</span><em>${LEVELS[s.level]}</em></div>`).join('')}</div>
     ${A.skills.some(s => s.level === 'new') ? `<p class="note">Fewer than three answers so far: ${A.skills.filter(s => s.level === 'new').map(s => `${s.name} (${s.right} of ${s.of})`).join('; ')}.</p>` : ''}
-    ${A.alone.of ? `<p class="note">Reading: he got ${A.alone.right} of ${A.alone.of} right with no lines or answers read to him by the app.</p>` : ''}` : '<p>Skills such as "a and an" or "telling the time" will show here after the first lesson.</p>'}</section>
+    ${A.alone.of ? `<p class="note">Reading: he got ${A.alone.right} of ${A.alone.of} right with nothing read to him by the app (Read and Story).</p>` : ''}` : '<p>Skills such as "a and an" or "telling the time" will show here after the first lesson.</p>'}</section>
   <section class="card"><h3>Plan the next lessons</h3><p>This report lists every skill, what he picked when he missed, how long he took and how much he needed to hear. Paste it to Claude and ask for the next lessons. It has no name in it.</p>
     <div class="row left"><button class="btn" id="copy" ${A.total ? '' : 'disabled'}>Copy report</button><span id="copied" role="status"></span></div><textarea id="report" readonly hidden aria-label="Report"></textarea></section>
   <section class="card"><h3>Practice these again</h3>${miss.length ? `<ul class="miss">${miss.map(m => `<li>${m.x.a ? esc(m.x.a) + ' ' : ''}${esc(m.x.q).replace('___', '____')} <b>${esc(m.x.c[0])}</b> (picked: ${esc(m.said)})${m.x.why ? `<br>${esc(m.x.why)}` : ''}</li>`).join('')}</ul>` : '<p>Missed questions will show here, with the answer that was picked.</p>'}</section>
@@ -431,7 +442,7 @@ function grownups() {
     <li>Read: let him try each line first. Then tap the line to hear it.</li>
     <li>Listen: play the whole story once with no help. A second listen is fine.</li>
     <li>If he is stuck, read the question aloud but not the answer.</li>
-    <li>Story: let him read aloud. Hold down a word he can't read to add it to his word cards.</li>
+    <li>Story: let him read it aloud, then the questions too. The sound is only for when he is stuck. Hold down a word he can't read to add it to his word cards.</li>
     ${LESSONS.filter(L => !lessonDone(L)).slice(0, 3).map(L => `<li>Lesson ${L.id}: ${esc(L.tip)}</li>`).join('')}</ul></section>
   <section class="card"><h3>About the test</h3><p>Eiken Grade 5 has reading and listening parts, all multiple choice. The questions here follow its level and topics but are easier in form: pictures, sound when he needs it, and no time limit. Lessons 1 to 5 have three choices; lessons 6 to 10 have four. The stories are longer than the ones on the test.</p></section>
   <section class="card"><h3>Start over</h3><p>This clears the stars, answers and word cards${online.email ? ' on every device that is signed in' : ''}. The lesson days stay.</p><div class="row left" id="rs"><button class="btn alt" id="reset">Clear all progress</button></div></section></div>`, { name: 'Grown-ups', at: ALL_STEPS.filter(([L, n]) => isDone(L.id, n)).length / ALL_STEPS.length });
@@ -482,7 +493,7 @@ function clipsFor(L, step) {
     words: () => L.words.map(x => wordId(x[0])),
     choose: () => L.choose.flatMap((x, i) => [`${p}c${i}-q`, `${p}c${i}-full`, ...w(x)]),
     read: () => r.flatMap((x, i) => [...x.t.map((_, j) => `${p}r${i}-s${j}`), ...x.qs.flatMap((q, j) => [`${p}r${i}-q${j}`, ...w(q)])]),
-    story: () => L.story.pages.flatMap((g, i) => [...g.t.map((_, j) => `${p}p${i}-s${j}`), ...g.t.flatMap(wordsIn).map(wordId)]),
+    story: () => [...L.story.pages.flatMap((g, i) => [...g.t.map((_, j) => `${p}p${i}-s${j}`), ...g.t.flatMap(wordsIn).map(wordId)]), ...L.story.qs.flatMap((q, i) => [`${p}s-q${i}`, ...w(q)])],
     listen: () => [...st.scenes.map((_, i) => `${p}story${i}`), ...st.qs.flatMap((q, i) => [`${p}l-q${i}`, ...w(q)])]
   }[step](), ...more];
 }

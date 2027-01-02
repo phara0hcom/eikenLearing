@@ -14,7 +14,8 @@ function cleanProgress(x) {
   for (const [k, d] of entries(x?.done)) if (STEP.test(k) && isDay(d)) { out.done[k] = d; out.doneAt[k] = num(x.doneAt?.[k], Date.parse(d)) }
   for (const [k, f] of entries(x?.first)) if (QUESTION.test(k) && typeof f?.ok === 'boolean') out.first[k] = { ok: f.ok, said: String(f.said ?? '').slice(0, 80), at: num(f.at, 1) };
   // One entry for each time a question is answered: q question, at when, p picks in order, t seconds to the first pick,
-  // and the help used before the answer: l lines heard, w answers heard, r question heard again, n whole-story plays.
+  // and the help used before the answer: l lines heard, w answers heard, r question heard again, n whole-story plays
+  // (in Listen) or single words tapped (in Story).
   for (const [k, e] of entries(x?.log)) {
     if (!ENTRY.test(k) || !QUESTION.test(e?.q) || !Array.isArray(e.p) || !e.p.length || !(num(e.at) > 0)) continue;
     out.log[k] = { q: e.q, at: e.at, p: e.p.slice(0, 4).map(s => String(s).slice(0, 80)), t: count(e.t, 600), l: count(e.l, 99), w: count(e.w, 99), r: count(e.r, 99), n: count(e.n, 99) };

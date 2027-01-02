@@ -23,7 +23,7 @@ function analyse(state) {
   const order = ['weak', 'mid', 'new', 'strong'];
   const skills = [...by(e => e.about.skill)].map(([id, l]) => { const s = score(l.slice(-RECENT)); return { id, name: names[id], ...s, all: score(l), level: level(s.right, s.of) } })
     .sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level) || a.right / a.of - b.right / b.of);
-  const read = tries.filter(e => e.about.part === 'Read' && !e.old), alone = read.filter(e => !e.l && !e.w && !e.r);
+  const read = tries.filter(e => (e.about.part === 'Read' || e.about.part === 'Story') && !e.old), alone = read.filter(e => !e.l && !e.w && !e.r && !(e.about.part === 'Story' && e.n));
   return { tries, total: tries.length, skills, lessons: [...by(e => e.about.L.id)].sort((a, b) => a[0] - b[0]).map(([id, l]) => ({ id, ...score(l) })), parts: [...by(e => e.about.part)].map(([name, l]) => ({ name, ...score(l), list: l })), days: [...by(e => localDay(e.at))].map(([day, l]) => ({ day, ...score(l) })),
     questions: by(e => e.q), alone: score(alone), read: read.length };
 }
@@ -35,8 +35,8 @@ function reportText(state, today) {
   add(`DINO ENGLISH REPORT, ${today}`, 'Child is preparing for Eiken Grade 5. Use this to plan the next lessons.', '',
     `Answers: ${A.total}. Right on the first try: ${right} (${pct(right, A.total)}).`, `Steps finished: ${Object.keys(state.done).length ? Object.keys(state.done).sort().join(', ') : 'none'}`, '');
   add('BY PART (first try; typical time to the first pick)');
-  for (const p of A.parts) add(`- ${p.name}: ${p.right}/${p.of} (${pct(p.right, p.of)}), ${mid(timed(p.list))}` + (p.name === 'Read' ? `, lines heard per question ${avg(p.list, 'l')}` : p.name === 'Listen' ? `, whole-story plays before answering ${avg(p.list, 'n')}` : ''));
-  if (A.read) add(`- Reading with no sound from the app: ${A.alone.of} of ${A.read} questions, ${A.alone.right} right`);
+  for (const p of A.parts) add(`- ${p.name}: ${p.right}/${p.of} (${pct(p.right, p.of)}), ${mid(timed(p.list))}` + (p.name === 'Read' ? `, lines heard per question ${avg(p.list, 'l')}` : p.name === 'Story' ? `, lines heard in the story ${avg(p.list, 'l')}, words tapped ${avg(p.list, 'n')}` : p.name === 'Listen' ? `, whole-story plays before answering ${avg(p.list, 'n')}` : ''));
+  if (A.read) add(`- Reading with no sound from the app (Read and Story): ${A.alone.of} of ${A.read} questions, ${A.alone.right} right`);
   add('', 'BY LESSON (first try)', ...A.lessons.map(l => `- Lesson ${l.id}: ${l.right}/${l.of} (${pct(l.right, l.of)})`));
   add('', `BY SKILL (last ${RECENT} answers for each, weakest first)`);
   for (const s of A.skills) add(`- ${s.name}: ${s.right}/${s.of}, ${LEVELS[s.level].toLowerCase()}` + (s.all.of > s.of ? ` (all time ${s.all.right}/${s.all.of})` : ''));
