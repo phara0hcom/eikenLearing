@@ -4,10 +4,14 @@
   Download and unpack kokoro-en-v0_19.tar.bz2 from
   https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
   python tools/make_audio.py path/to/kokoro-en-v0_19
+
+  With a child's name, it makes a private voice file instead, to add on the Grown-ups page. Keep it out of Git:
+  python tools/make_audio.py path/to/kokoro-en-v0_19 Alex alex.voice.json
 """
-import hashlib, json, os, subprocess, sys
+import base64, hashlib, json, os, re, subprocess, sys
 import numpy as np, sherpa_onnx
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHILD, CHILD_FILE = (sys.argv[2], sys.argv[3]) if len(sys.argv) > 3 else ('', '')
 M, OUT = sys.argv[1], os.path.join(ROOT, 'public/audio')
 # who: (speaker number, speed, pitch)
 VOICES = {'n': (3, .84, 1), 'kip': (6, .9, 1.22), 'luna': (4, .86, 1.06), 'toby': (5, .88, 1.1),
@@ -82,14 +86,28 @@ def line(who, text):
         if any(c.isalnum() for c in bit): parts.append(say(who, bit.strip()))
     return np.concatenate(parts)
 
+def record(segs):
+    a = np.concatenate([gap(.05)] + [x for w, t in segs for x in (line(w, t), gap(.45))])
+    a = a / max(.01, np.abs(a).max()) * .85
+    return subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-',
+                           '-b:a', '48k', '-f', 'mp3', '-'], input=a.tobytes(), check=True, capture_output=True).stdout, len(a) / SR
+
+if CHILD:  # only the clips that say the hero's name, with the child's name in its place
+    out = {}
+    for name, segs in clips:
+        if any(re.search(r'\bKip\b', t) for _, t in segs):
+            mp3, sec = record([[w, re.sub(r'\bKip\b', CHILD, t)] for w, t in segs])
+            out[name] = base64.b64encode(mp3).decode()
+            print(name, round(sec, 1), flush=True)
+    json.dump({'name': CHILD, 'clips': out}, open(CHILD_FILE, 'w'))
+    sys.exit()
+
 for name, segs in clips:
     key = hashlib.md5(json.dumps([segs, [VOICES[w] for w, _ in segs]] + ([LEAD, 2] if any(is_short(p) for _, t in segs for p in t.split('___')) else []) + (['chime'] if any('___' in t for _, t in segs) else [])).encode()).hexdigest()
     f = os.path.join(OUT, name + '.mp3')
     if done.get(name) == key and os.path.exists(f): continue
-    a = np.concatenate([gap(.05)] + [x for w, t in segs for x in (line(w, t), gap(.45))])
-    a = a / max(.01, np.abs(a).max()) * .85
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-',
-                    '-b:a', '48k', f], input=a.tobytes(), check=True)
+    mp3, sec = record(segs)
+    open(f, 'wb').write(mp3)
     done[name] = key
     json.dump(done, open(book, 'w'), indent=0, sort_keys=True)
-    print(name, round(len(a) / SR, 1), flush=True)
+    print(name, round(sec, 1), flush=True)

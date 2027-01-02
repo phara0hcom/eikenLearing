@@ -43,3 +43,10 @@ test('a very long record keeps the newest answers', () => {
   assert.ok(JSON.stringify(x).length < 400_000)
   assert.deepEqual(x, mergeProgress({ log: log(1001) }, { log: log(1) }))
 })
+test("the child's name: the latest wins, clearing progress keeps it, and junk is dropped", () => {
+  const x = mergeProgress({ kid: { name: 'Alex', at: 5 } }, { kid: { name: 'Sam', at: 9 }, epoch: 100 })
+  assert.deepEqual(x.kid, { name: 'Sam', at: 9 }); assert.deepEqual(x, mergeProgress({ kid: { name: 'Sam', at: 9 }, epoch: 100 }, { kid: { name: 'Alex', at: 5 } }))
+  assert.equal(mergeProgress(x, { kid: { name: '', at: 12 } }).kid.name, '')
+  assert.equal(cleanProgress({ kid: { name: 'けんた', at: 1 } }).kid.name, 'けんた')
+  for (const name of ['<b>', 'a'.repeat(30), 5, null]) assert.equal(cleanProgress({ kid: { name, at: 1 } }).kid, null)
+})

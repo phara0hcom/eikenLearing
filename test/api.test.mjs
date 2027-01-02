@@ -42,6 +42,21 @@ test('both parents share one progress, and two devices are combined', async () =
   process.env.ALLOWED_EMAIL = 'mum@example.com'
   assert.equal((await send({}, dad.cookie)).status, 403)
 })
+test("recordings of the child's name are only for signed-in parents", async () => {
+  process.env.ALLOWED_EMAIL = 'mum@example.com'
+  const voice = await import('../api/voice.mjs'), mum = await signIn('mum@example.com')
+  const get = (q, cookie = '') => voice.GET(new Request(site + '/api/voice' + q, { headers: { cookie } }))
+  const put = (body, cookie = '') => voice.POST(new Request(site + '/api/voice', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }))
+  const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(300, 7)]), good = { name: 'Alex', clips: { 'w-kip': mp3.toString('base64') } }
+  assert.equal((await put(good)).status, 401); assert.equal((await get('?name=Alex')).status, 401)
+  assert.equal((await put({ name: 'Alex', clips: { 'w-kip': Buffer.from('<html>'.repeat(50)).toString('base64') } }, mum.cookie)).status, 400)
+  assert.equal((await put({ name: '<b>', clips: good.clips }, mum.cookie)).status, 400)
+  assert.deepEqual(await (await put(good, mum.cookie)).json(), { saved: 1 }); await put(good, mum.cookie)
+  assert.deepEqual(await (await get('?name=Alex', mum.cookie)).json(), { ids: ['w-kip'] })
+  const one = await get('?name=Alex&id=w-kip', mum.cookie)
+  assert.equal(one.headers.get('content-type'), 'audio/mpeg'); assert.ok(Buffer.from(await one.arrayBuffer()).equals(mp3))
+  assert.equal((await get('?name=Alex&id=w-kip')).status, 401); assert.equal((await get('?name=Sam&id=w-kip', mum.cookie)).status, 404)
+})
 test('a missing setting is said plainly', async () => {
   const id = process.env.GOOGLE_CLIENT_ID; delete process.env.GOOGLE_CLIENT_ID
   assert.equal((await send({})).status, 503); process.env.GOOGLE_CLIENT_ID = id

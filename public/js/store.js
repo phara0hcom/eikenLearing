@@ -43,7 +43,7 @@ const Store = (() => {
     open: () => !!online.email || online.status === 'none', // 'none': the file was opened from a disk, with no server
     listen(f) { listener = f },
     save() { keep(); if (online.email) { clearTimeout(timer); timer = setTimeout(sync, 1200) } },
-    clear() { const { plan } = state; Object.assign(state, blank(), { epoch: Date.now(), plan }); this.save() },
+    clear() { const { plan, kid } = state; Object.assign(state, blank(), { epoch: Date.now(), plan, kid }); this.save() },
     sync,
     async signIn() {
       online.error = '';

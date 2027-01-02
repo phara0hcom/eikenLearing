@@ -4,13 +4,14 @@ import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import * as auth from '../api/auth.mjs'
 import * as progress from '../api/progress.mjs'
+import * as voice from '../api/voice.mjs'
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
 const port = Number(process.env.PORT ?? 3000)
 
 createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`)
-  const api = url.pathname === '/api/progress' ? progress : url.pathname.startsWith('/api/auth/') ? auth : null
+  const api = url.pathname === '/api/progress' ? progress : url.pathname === '/api/voice' ? voice : url.pathname.startsWith('/api/auth/') ? auth : null
   if (api) {
     const handler = api[req.method]
     if (!handler) return res.writeHead(405).end()

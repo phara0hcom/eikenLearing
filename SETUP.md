@@ -58,7 +58,9 @@ On an iPhone or iPad: open the site in Safari → Share → Add to Home Screen, 
 - When signed in, each change is also sent to `/api/progress`, which combines it with the saved copy.
 - Everyone in `ALLOWED_EMAIL` shares one progress, so both parents see the same stars.
 - Every answer is recorded: the picks in order, the time taken, and how often he used the sound for help. The newest 1,500 are kept.
-- "Clear all progress" clears it on every signed-in device.
+- The child's first name can be added on the Grown-ups page. It takes the place of Kip's name on screen and in the sound. It is kept in the database with the progress, never in the code.
+- A voice file with recordings of that name can be added there too (see `tools/make_audio.py`). It goes in the `voice` table. Without one, the device's own voice reads those lines.
+- "Clear all progress" keeps the name. It clears the rest on every signed-in device.
 - Preview deployments show only the sign-in page, because Google sign-in works only on the addresses listed in step 2.
 
 ## Run it locally

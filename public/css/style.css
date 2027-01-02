@@ -215,3 +215,5 @@ input[type=text]{font:inherit;font-size:20px;color:var(--ink);background:var(--c
 @media(max-width:720px){.deck .row{grid-column:1/-1}.deck .btn{width:100%}}
 .troop.far svg:nth-child(2){margin-right:min(15%,130px)}
 @media(orientation:landscape) and (max-height:520px){.troop.far{display:none}.rd{align-items:start}}
+
+#nm{margin:12px 0}#nm .btn,label.btn{min-height:50px;font-size:19px;cursor:pointer}#vf:focus-visible{outline:none}label.btn:has(+ #vf:focus-visible){outline:4px solid #3c7fd6;outline-offset:3px}

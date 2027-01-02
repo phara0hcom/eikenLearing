@@ -29,6 +29,24 @@ function plan() {
 }
 const nice = s => s === ymd() ? 'Today' : new Date(s + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
+// ---- The child's name in place of the hero's ----
+// Lesson text always says Kip. The name comes from the saved progress and is only put in on screen and in sound,
+// so answers and cards are stored the same with or without it.
+const HERO = /\bKip\b/g, kid = () => S.kid?.name || '';
+function paint(root = app) {
+  if (!kid()) return;
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const t = walk.currentNode; if (t.data.includes('Kip')) t.data = t.data.replace(HERO, () => kid()) }
+  for (const e of root.querySelectorAll('[aria-label*="Kip"]')) e.setAttribute('aria-label', e.getAttribute('aria-label').replace(HERO, () => kid()));
+}
+const SPOKEN = new Map(allClips().filter(c => c[1].some(s => s[1].includes('Kip')))); // the clips that say the name
+const own = { name: '', ids: new Set() };                                          // which of them are recorded for this child
+async function loadVoice() {
+  const name = kid(); if (!name || own.name === name || !online.email) return;
+  try { const r = await fetch('/api/voice?name=' + encodeURIComponent(name)); if (!r.ok) return; own.ids = new Set((await r.json()).ids); own.name = name; voiceNote() } catch { }
+}
+const hasOwn = id => own.name === kid() && own.ids.has(id);
+
 // ---- Sound ----
 // iPhone and iPad only let a page start sound after a touch, so the first touch plays a silent clip
 // on the one player that is used for everything. Clips are fetched ahead so they start at once.
@@ -40,18 +58,48 @@ const ready = new Map();
 async function preload(ids) {
   if (!location.protocol.startsWith('http')) return;
   for (const id of ids) if (!ready.has(id)) {
+    if (kid() && SPOKEN.has(id)) { if (hasOwn(id)) await ownClip(id); continue }
     ready.set(id, null);
     try { const r = await fetch(`audio/${id}.mp3`); if (!r.ok) throw 0; ready.set(id, URL.createObjectURL(await r.blob())) } catch { ready.delete(id) }
   }
 }
-function hush() { turn++; player.pause(); stopNow?.(); stopNow = null }
-function say(id) {
+const ownReady = new Map();
+async function ownClip(id) {
+  const k = kid() + '/' + id; if (ownReady.has(k)) return ownReady.get(k);
+  try { const r = await fetch(`/api/voice?name=${encodeURIComponent(kid())}&id=${id}`); if (!r.ok) return ''; const u = URL.createObjectURL(await r.blob()); ownReady.set(k, u); return u } catch { return '' }
+}
+function hush() { turn++; player.pause(); self.speechSynthesis?.cancel(); stopNow?.(); stopNow = null }
+// A clip that says the name: the child's own recording, or else the device's voice, or else the first recording.
+async function sayNamed(id) {
   hush(); const me = turn;
+  if (hasOwn(id)) { const u = await ownClip(id); if (me !== turn) return false; if (u) return play(u) }
+  const spoken = await speak(SPOKEN.get(id).map(([, t]) => t.replace(HERO, () => kid()).replace('___', ', hmm, ')));
+  return me !== turn ? false : spoken === null ? play(`audio/${id}.mp3`) : spoken;
+}
+// Gives null when the device cannot speak. Short pieces, because some browsers stop in the middle of long ones.
+function speak(texts) {
+  if (!self.speechSynthesis) return Promise.resolve(null);
+  const me = turn, bits = texts.flatMap(t => t.match(/[^.!?]+[.!?]*["']?/g) || [t]);
+  return new Promise(ok => {
+    let begun = false; const end = x => { clearTimeout(late); ok(x) };
+    const late = setTimeout(() => { if (!begun) { speechSynthesis.cancel(); end(null) } }, 2500);
+    stopNow = () => end(false);
+    bits.forEach((b, i) => {
+      const u = new SpeechSynthesisUtterance(b.trim()); u.lang = 'en-US'; u.rate = .82;
+      u.onstart = () => begun = true; u.onerror = () => { if (me === turn) end(begun) };
+      if (i === bits.length - 1) u.onend = () => end(me === turn);
+      speechSynthesis.speak(u);
+    });
+  });
+}
+function say(id) { if (kid() && SPOKEN.has(id)) return sayNamed(id); hush(); return play(ready.get(id) || `audio/${id}.mp3`) }
+function play(src) {
+  const me = turn;
   return new Promise(ok => {
     const end = good => { player.onended = player.onerror = null; ok(good && me === turn) };
     stopNow = () => end(false);
     player.onended = () => end(true); player.onerror = () => end(true);
-    player.src = ready.get(id) || `audio/${id}.mp3`; player.play().catch(e => { if (e.name !== 'AbortError') end(true) });
+    player.src = src; player.play().catch(e => { if (e.name !== 'AbortError') end(true) });
   });
 }
 const wordId = w => 'w-' + slug(w);
@@ -59,9 +107,7 @@ const wordId = w => 'w-' + slug(w);
 const CLIPS = new Set(allClips().map(c => c[0]));
 function sayWord(w) {
   if (CLIPS.has(wordId(w))) return say(wordId(w));
-  hush(); if (!self.speechSynthesis) return Promise.resolve(true);
-  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(w); u.lang = 'en-US'; u.rate = .8;
-  return new Promise(ok => { u.onend = u.onerror = () => ok(true); speechSynthesis.speak(u) });
+  hush(); return speak([w]).then(x => x !== false);
 }
 
 // ---- Screens ----
@@ -69,6 +115,7 @@ let quiet = false;
 function show(html, bar) {
   hush();
   app.innerHTML = (bar ? `<div class="bar"><button id="home">Home</button><b>${bar.name}</b><div class="track" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(bar.at * 100)}"><i style="width:${bar.at * 100}%"></i></div></div>` : '') + html;
+  paint();
   if (bar) $('#home').onclick = () => go('home');
   document.body.className = bar ? 'inside' : '';
   if (quiet) return;
@@ -128,6 +175,7 @@ function answers(el, x, key, rec, onRight) {
   let misses = 0, over = false;
   const order = shuffle(x.c.map((_, i) => i)); el.classList.toggle('four', order.length === 4);
   el.innerHTML = order.map(i => `<div class="choice"><button class="pick" data-i="${i}">${x.p ? pic(x.p[i]) : ''}<span>${esc(x.c[i])}</span></button><button class="ear" data-w="${wordId(x.c[i])}" aria-label="Hear: ${esc(x.c[i])}">${ear}</button></div>`).join('');
+  paint(el);
   $$('.ear', el).forEach(b => b.onclick = () => { if (!over) more(rec.help, 'w'); say(b.dataset.w) });
   $$('.pick', el).forEach(b => b.onclick = async () => {
     if (over || b.disabled) return;
@@ -196,7 +244,7 @@ const PLAY = {
     const rec = watch(id);
     $('#again').onclick = () => { more(rec.help, 'r'); say(id + '-q') }; say(id + '-q');
     answers($('#ch'), x, id, rec, async praise => {
-      const b = $('.blank'); b.textContent = x.c[0]; b.classList.add('full'); b.removeAttribute('aria-label');
+      const b = $('.blank'); b.textContent = x.c[0]; paint(b); b.classList.add('full'); b.removeAttribute('aria-label');
       $('#pr').innerHTML = `<span>${praise}</span>${nextBtn()}`; $('#on').onclick = () => PLAY.choose(L, n + 1); bringNext();
       $('#again').onclick = () => say(id + '-full'); say(id + '-full');
     });
@@ -213,11 +261,12 @@ const PLAY = {
     function ask(q) {
       const x = r.qs[q], qid = `${id}-q${q}`;
       $('#qs').innerHTML = `<div class="row"><p class="big">${x.q}</p><button class="ear" aria-label="Hear the question">${ear}</button></div><div class="choices" id="ch"></div><div class="praise" id="pr"></div>`;
+      paint($('#qs'));
       const rec = watch(qid, lines); lines.w = lines.r = 0;
       $('.ear', $('#qs')).onclick = () => { more(rec.help, 'r'); say(qid) };
       answers($('#ch'), x, qid, rec, (praise, clip) => {
         const last = q === r.qs.length - 1;
-        if (last) $('#cv').outerHTML = `<div class="pict">${scene(r.scene, r.t.join(' '))}</div>`;
+        if (last) { $('#cv').outerHTML = `<div class="pict">${scene(r.scene, r.t.join(' '))}</div>`; paint($('.reading')); }
         $('#pr').innerHTML = `<span>${praise}</span>${nextBtn(last ? n === parts.length - 1 ? 'Finish' : 'Read more' : 'Next question')}`;
         $('#on').onclick = () => last ? PLAY.read(L, n + 1) : ask(q + 1); bringNext(); say(clip);
       });
@@ -289,6 +338,7 @@ function wireWords() {
     const w = bare(b.dataset.w), sent = b.closest('.sent'), p = cardPic(w), on = hasCard(w);
     bar.hidden = false;
     bar.innerHTML = `${p ? pic(p) : ''}<b>${esc(w)}</b><span class="note">${note}</span><button class="ear" id="wh" aria-label="Hear ${esc(w)}">${ear}</button><button class="btn ${on ? 'alt' : ''}" id="wa">${on ? 'Remove card' : 'Add to cards'}</button>`;
+    paint(bar);
     $('#wh').onclick = () => sayWord(b.dataset.w);
     $('#wa').onclick = () => { if (on) { removeCard(S, cardKey(w)); save(); mark(cardKey(w)); open(b, 'Removed') } else add(b) };
   };
@@ -363,6 +413,10 @@ function grownups() {
   const last = plan().filter(s => !s.done).pop(), A = analyse(S);
   show(`<div class="gp"><h2>For grown-ups</h2>
   <section class="card" id="sync" aria-live="polite"></section>
+  <section class="card"><h3>Your child's name</h3><p>The green dinosaur in every lesson gets this name. It is saved with the progress and is not part of the public code.</p>
+    <form id="nm" class="fields"><label for="kid">First name<input id="kid" type="text" maxlength="20" autocomplete="off" value="${esc(kid())}"></label><button class="btn alt">Save</button></form>
+    <p class="note" id="vn" role="status"></p>
+    <div class="row left"><label class="btn alt" for="vf">Add a voice file</label><input id="vf" type="file" accept=".json,application/json" class="sr"></div></section>
   <section class="card"><h3>Plan the days</h3><div class="fields"><label for="start">Start date<input type="date" id="start" value="${esc(S.plan.start)}"></label>
     <div><b id="wl">Lesson days</b><div class="wk" role="group" aria-labelledby="wl">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<button data-d="${i}" aria-pressed="${S.plan.days.includes(i)}">${d}</button>`).join('')}</div></div></div>
     <p id="ends" style="margin-top:12px">${last ? `At this pace the last lesson is on ${nice(last.date) === 'Today' ? 'today' : nice(last.date)}. A missed day moves the plan by itself.` : 'Every day is finished.'}</p></section>
@@ -381,7 +435,9 @@ function grownups() {
     ${LESSONS.filter(L => !lessonDone(L)).slice(0, 3).map(L => `<li>Lesson ${L.id}: ${esc(L.tip)}</li>`).join('')}</ul></section>
   <section class="card"><h3>About the test</h3><p>Eiken Grade 5 has reading and listening parts, all multiple choice. The questions here follow its level and topics but are easier in form: pictures, sound when he needs it, and no time limit. Lessons 1 to 5 have three choices; lessons 6 to 10 have four. The stories are longer than the ones on the test.</p></section>
   <section class="card"><h3>Start over</h3><p>This clears the stars, answers and word cards${online.email ? ' on every device that is signed in' : ''}. The lesson days stay.</p><div class="row left" id="rs"><button class="btn alt" id="reset">Clear all progress</button></div></section></div>`, { name: 'Grown-ups', at: ALL_STEPS.filter(([L, n]) => isDone(L.id, n)).length / ALL_STEPS.length });
-  syncCard();
+  syncCard(); voiceNote();
+  $('#nm').onsubmit = e => { e.preventDefault(); setKid($('#kid').value.trim()) };
+  $('#vf').onchange = e => addVoice(e.target.files[0]);
   $('#copy').onclick = async () => {
     const text = reportText(S, ymd());
     try { await navigator.clipboard.writeText(text); $('#copied').textContent = 'Copied. Now paste it in the chat.' }
@@ -390,6 +446,32 @@ function grownups() {
   $('#start').onchange = e => { if (e.target.value) { S.plan = { ...S.plan, start: e.target.value, at: Date.now() }; save(); grownups() } };
   $$('[data-d]').forEach(b => b.onclick = () => { const d = +b.dataset.d, a = S.plan.days; const n = a.includes(d) ? a.filter(x => x !== d) : [...a, d]; if (!n.length) return; S.plan = { ...S.plan, days: n, at: Date.now() }; save(); const y = scrollY; grownups(); scrollTo(0, y); $(`[data-d="${d}"]`).focus() });
   $('#reset').onclick = () => { $('#rs').innerHTML = '<b>Clear every star and answer?</b><button class="btn" id="yes">Yes, clear</button><button class="btn alt" id="no">Keep</button>'; $('#yes').onclick = () => { Store.clear(); grownups() }; $('#no').onclick = grownups };
+}
+
+function setKid(name) {
+  if (name && !/^\p{L}[\p{L}' -]{0,19}$/u.test(name)) { voiceNote('Use letters only, up to 20.'); return false }
+  S.kid = { name, at: Date.now() }; save(); const y = scrollY; grownups(); scrollTo(0, y); loadVoice(); return true;
+}
+function voiceNote(text) {
+  const el = $('#vn'); if (!el) return;
+  el.textContent = text || (!kid() ? '' : own.name === kid() && own.ids.size ? `The recorded voices say "${kid()}".` : `Lines with "${kid()}" are read by the voice of this device. A voice file makes them sound like the other lines.`);
+}
+// A voice file holds the name and the recordings that say it. It goes to the database in small parts.
+async function addVoice(file) {
+  if (!file) return;
+  let data; try { data = JSON.parse(await file.text()) } catch { }
+  if (typeof data?.name !== 'string' || !data.clips) return voiceNote('That is not a voice file.');
+  if (!online.email) return voiceNote('Sign in first. The voice file is saved online.');
+  const list = Object.entries(data.clips); let part = {}, size = 0, sent = 0;
+  const send = async () => {
+    const r = await fetch('/api/voice', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: data.name, clips: part }) });
+    if (!r.ok) throw new Error('no'); sent += Object.keys(part).length; part = {}; size = 0; voiceNote(`Saving the voices... ${sent} of ${list.length}`);
+  };
+  try {
+    for (const [id, b] of list) { part[id] = b; size += b.length; if (size > 800000) await send() }
+    if (size) await send();
+  } catch { return voiceNote('The voices could not be saved. Check the internet and try again.') }
+  own.name = ''; ownReady.clear(); setKid(data.name);
 }
 
 // The clips one part of a lesson needs, in the order they are heard.
@@ -447,6 +529,7 @@ function accountButton() {
 }
 // Progress from another device can arrive at any time. Only the pages that list it are drawn again, never a question.
 Store.listen(changed => {
+  loadVoice();
   if (Store.open() !== wasOpen || !wasOpen) return route(); // signed in or out, or something new to say on the sign-in page
   if (changed && !practicing && !/^#l\d+-/.test(location.hash)) { const y = scrollY; quiet = true; route(); quiet = false; scrollTo(0, y) }
   else { syncCard(); accountButton() }
