@@ -11,7 +11,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 M, OUT = sys.argv[1], os.path.join(ROOT, 'public/audio')
 # who: (speaker number, speed, pitch)
 VOICES = {'n': (3, .84, 1), 'kip': (6, .9, 1.22), 'luna': (4, .86, 1.06), 'toby': (5, .88, 1.1),
-          'bo': (10, .9, 1.12), 'dot': (1, .95, 1.25), 'mom': (7, .9, 1), 'green': (9, .86, 1)}
+          'bo': (10, .9, 1.12), 'dot': (1, .95, 1.25), 'mom': (7, .9, 1), 'green': (9, .86, 1),
+          'finn': (6, .88, 1.1), 'pip': (4, .92, 1.2), 'sunny': (1, .9, 1.1), 'gus': (5, .92, 1.24), 'zuzu': (8, .92, 1.16),
+          'nova': (0, .88, 1.1), 'grandpa': (9, .8, .94)}
 clips = json.loads(subprocess.check_output(['node', os.path.join(ROOT, 'tools/list-clips.js')]))
 book = os.path.join(ROOT, 'tools/audio-index.json')
 done = json.load(open(book)) if os.path.exists(book) else {}

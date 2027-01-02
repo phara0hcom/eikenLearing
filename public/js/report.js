@@ -2,6 +2,7 @@
 {
 const node = typeof module !== 'undefined';
 const { SKILLS: names, allQuestions: list } = node ? require('./content.js') : { SKILLS, allQuestions };
+const { liveCards: cardsOf, cardsFromMisses: fill } = node ? require('./cards.js') : { liveCards, cardsFromMisses };
 const RECENT = 8, QUESTIONS = list();
 const LEVELS = { weak: 'Needs practice', mid: 'Getting there', strong: 'Strong', new: 'Too early to say' };
 const localDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` };
@@ -23,7 +24,7 @@ function analyse(state) {
   const skills = [...by(e => e.about.skill)].map(([id, l]) => { const s = score(l.slice(-RECENT)); return { id, name: names[id], ...s, all: score(l), level: level(s.right, s.of) } })
     .sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level) || a.right / a.of - b.right / b.of);
   const read = tries.filter(e => e.about.part === 'Read' && !e.old), alone = read.filter(e => !e.l && !e.w && !e.r);
-  return { tries, total: tries.length, skills, parts: [...by(e => e.about.part)].map(([name, l]) => ({ name, ...score(l), list: l })), days: [...by(e => localDay(e.at))].map(([day, l]) => ({ day, ...score(l) })),
+  return { tries, total: tries.length, skills, lessons: [...by(e => e.about.L.id)].sort((a, b) => a[0] - b[0]).map(([id, l]) => ({ id, ...score(l) })), parts: [...by(e => e.about.part)].map(([name, l]) => ({ name, ...score(l), list: l })), days: [...by(e => localDay(e.at))].map(([day, l]) => ({ day, ...score(l) })),
     questions: by(e => e.q), alone: score(alone), read: read.length };
 }
 
@@ -36,6 +37,7 @@ function reportText(state, today) {
   add('BY PART (first try; typical time to the first pick)');
   for (const p of A.parts) add(`- ${p.name}: ${p.right}/${p.of} (${pct(p.right, p.of)}), ${mid(timed(p.list))}` + (p.name === 'Read' ? `, lines heard per question ${avg(p.list, 'l')}` : p.name === 'Listen' ? `, whole-story plays before answering ${avg(p.list, 'n')}` : ''));
   if (A.read) add(`- Reading with no sound from the app: ${A.alone.of} of ${A.read} questions, ${A.alone.right} right`);
+  add('', 'BY LESSON (first try)', ...A.lessons.map(l => `- Lesson ${l.id}: ${l.right}/${l.of} (${pct(l.right, l.of)})`));
   add('', `BY SKILL (last ${RECENT} answers for each, weakest first)`);
   for (const s of A.skills) add(`- ${s.name}: ${s.right}/${s.of}, ${LEVELS[s.level].toLowerCase()}` + (s.all.of > s.of ? ` (all time ${s.all.right}/${s.all.of})` : ''));
   const missed = [...A.questions.values()].filter(l => l.some(e => !e.ok)).sort((a, b) => a.at(-1).ok - b.at(-1).ok || b.at(-1).at - a.at(-1).at);
@@ -44,8 +46,12 @@ function reportText(state, today) {
   for (const l of missed) { const x = l[0].about; add(`-${l.at(-1).ok ? '' : ' *'} [L${x.L.id} ${x.part}, ${names[x.skill]}] ${x.text} Right: "${x.right}". Picked: ${l.map(e => e.ok ? 'right' : `"${e.p[0]}"`).join(', ')}`) }
   const slow = [...A.questions.values()].map(l => l.at(-1)).filter(e => !e.old && e.ok && e.t >= 20).sort((a, b) => b.t - a.t).slice(0, 8);
   if (slow.length) add('', 'RIGHT BUT SLOW (20 seconds or more)', ...slow.map(e => `- [L${e.about.L.id} ${e.about.part}, ${names[e.about.skill]}] ${e.about.text} ${e.t}s`));
+  const copy = { log: state.log, cards: { ...state.cards } }; fill(copy); const deck = cardsOf(copy).sort((a, b) => a.box - b.box || (a.w < b.w ? -1 : 1));
+  add('', 'WORD CARDS (words he misses, or that were added from a story)');
+  const open = deck.filter(c => c.box < 4), known = deck.filter(c => c.box >= 4);
+  add(`- Practicing: ${open.length ? open.map(c => `${c.w} (step ${c.box} of 4)`).join(', ') : 'none'}`, `- Learned: ${known.length ? known.map(c => c.w).join(', ') : 'none'}`);
   add('', 'BY DAY (first try)', ...A.days.slice(-14).map(d => `- ${d.day}: ${d.right}/${d.of} (${pct(d.right, d.of)})`));
-  add('', 'Notes: three choices each, so guessing gives about 33%. The app cannot tell when a parent reads aloud or helps.');
+  add('', 'Notes: lessons 1 to 5 have three choices (guessing gives 33%), lessons 6 and up have four (25%). The app cannot tell when a parent reads aloud or helps.');
   return out.join('\n');
 }
 Object.assign(globalThis, { analyse, reportText, RECENT, LEVELS });
