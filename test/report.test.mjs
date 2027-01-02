@@ -25,3 +25,11 @@ test('looking at the results does not change the saved record', () => {
   const before = JSON.stringify(state); r.analyse(state); r.reportText(state, '2026-12-26')
   assert.equal(JSON.stringify(state), before)
 })
+test('story answers are tracked, and listening to words or lines counts as help', () => {
+  const e = (q, p, n, l = 0) => ({ q, at: at + n, p: [p], t: 9, l, w: 0, r: 0, n })
+  const s = { done: {}, first: {}, log: { 'a-1': e('l6-s-q0', 'A doctor', 0), 'b-1': e('l6-s-q1', 'To the bank', 3), 'c-1': e('l6-s-q2', 'Two', 0, 2) } }
+  const A = r.analyse(s); assert.deepEqual(A.alone, { right: 1, of: 1 }); assert.equal(A.read, 3)
+  const t = r.reportText(s, '2027-01-02')
+  assert.match(t, /- Story: 2\/3 \(67%\), 9s, lines heard in the story 0\.7, words tapped 1\.0/)
+  assert.match(t, /\[L6 Story, Places \(in, on, under\)\] Where does the cat want to go\?/)
+})
